@@ -4,6 +4,7 @@ import { JsonLd } from "@/components/json-ld";
 import { SkipLink } from "@/components/skip-link";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WebmcpProvider } from "@/components/webmcp-provider";
+import { agentSearchMeta } from "@/utils/agent-search";
 import { TWITTER_CREATOR_HANDLE } from "@/utils/share-metadata";
 import { SITE_DESCRIPTION } from "@/utils/site";
 import { Analytics } from "@vercel/analytics/next";
@@ -57,6 +58,7 @@ export const metadata: Metadata = {
     creator: TWITTER_CREATOR_HANDLE,
     images: ["/apple-icon.png"],
   },
+  other: agentSearchMeta(process.env.BASE_URL!),
 };
 
 export default function RootLayout({

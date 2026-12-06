@@ -17,6 +17,7 @@ import {
   type MarkdownPostLink,
   type MarkdownSection,
 } from "@/utils/pages-to-markdown";
+import { withAgentFrontMatter } from "@/utils/agent-search";
 import { NextResponse } from "next/server";
 
 export const revalidate = 10;
@@ -164,7 +165,10 @@ export async function GET(
   }
 
   const base = process.env.BASE_URL!.replace(/\/$/, "");
-  const markdown = await buildPageMarkdown(page, base);
+  const markdown = withAgentFrontMatter(
+    await buildPageMarkdown(page, base),
+    base,
+  );
 
   return new Response(markdown, {
     headers: {
