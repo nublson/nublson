@@ -14,6 +14,21 @@
       "label": "GitHub",
       "icon": "RiGithubLine",
       "url": "https://github.com/nublson"
+    },
+    {
+      "label": "LinkedIn",
+      "icon": "RiLinkedinLine",
+      "url": "https://www.linkedin.com/in/nublson"
+    },
+    {
+      "label": "X",
+      "icon": "RiTwitterXLine",
+      "url": "https://x.com/nublson"
+    },
+    {
+      "label": "Substack",
+      "icon": "RiArticleLine",
+      "url": "https://nublson.substack.com"
     }
   ]
 }
