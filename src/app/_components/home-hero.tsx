@@ -1,26 +1,13 @@
 import { JsonLd } from "@/components/json-ld";
 import { Typography } from "@/components/typography";
-import social from "@/data/social.json";
 import Hero from "@/sections/hero";
 import type { PageMetadata } from "@/utils/formatter";
+import { personJsonLd } from "@/utils/person-schema";
 
 export function HomeHero({ metadata }: { metadata: PageMetadata }) {
-  const sameAs = social.media
-    .filter((item) => item.url.startsWith("https://"))
-    .map((item) => item.url);
-
   return (
     <>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Person",
-          name: metadata.title,
-          url: process.env.BASE_URL,
-          jobTitle: metadata.role,
-          sameAs,
-        }}
-      />
+      <JsonLd data={personJsonLd(metadata, process.env.BASE_URL!)} />
       <Hero
         title={metadata.title}
         description={metadata.description}
