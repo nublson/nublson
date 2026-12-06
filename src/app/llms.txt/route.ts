@@ -1,4 +1,5 @@
 import { getAllPublishedPostsForFeed } from "@/services/notion";
+import { agentSearchDescriptor } from "@/utils/agent-search";
 import { projectPublicUrl } from "@/utils/project-links";
 import { SITE_DESCRIPTION } from "@/utils/site";
 
@@ -32,9 +33,14 @@ export async function GET() {
     getAllPublishedPostsForFeed(databaseId, "Project"),
   ]);
 
+  const search = agentSearchDescriptor(base);
+
   const sections = [
     "# Nubelson Fernandes",
     `> ${SITE_DESCRIPTION}`,
+    "",
+    "## Search",
+    `- [Search writing and projects](${search.endpoint}): ${search.instructions}`,
     "",
     "## Writing",
     formatSection(base, "/writings", blogPosts),

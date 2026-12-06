@@ -1,12 +1,10 @@
-import {
-  getDatabasePageBySlug,
-  getPageBlocks,
-} from "@/services/notion";
+import { getDatabasePageBySlug, getPageBlocks } from "@/services/notion";
 import { formatDateTimeIso } from "@/utils/formatter";
 import {
   estimateMarkdownTokens,
   postToMarkdown,
 } from "@/utils/pages-to-markdown";
+import { withAgentFrontMatter } from "@/utils/agent-search";
 import { NextResponse } from "next/server";
 
 export const revalidate = 10;
@@ -29,7 +27,10 @@ export async function GET(
   const { type, slug } = await params;
 
   if (!isMarkdownType(type)) {
-    return NextResponse.json({ message: "Invalid content type" }, { status: 400 });
+    return NextResponse.json(
+      { message: "Invalid content type" },
+      { status: 400 },
+    );
   }
 
   const found = await getDatabasePageBySlug(
@@ -43,14 +44,17 @@ export async function GET(
   }
 
   const blocks = await getPageBlocks(found.page.id);
-  const markdown = postToMarkdown({
-    title: found.metadata.title,
-    description: found.metadata.description,
-    publishedDate: formatDateTimeIso(found.metadata.published_date),
-    author: found.metadata.author,
-    category: found.metadata.category || undefined,
-    blocks,
-  });
+  const markdown = withAgentFrontMatter(
+    postToMarkdown({
+      title: found.metadata.title,
+      description: found.metadata.description,
+      publishedDate: formatDateTimeIso(found.metadata.published_date),
+      author: found.metadata.author,
+      category: found.metadata.category || undefined,
+      blocks,
+    }),
+    process.env.BASE_URL!,
+  );
 
   return new Response(markdown, {
     headers: {
