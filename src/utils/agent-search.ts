@@ -70,13 +70,18 @@ export function withAgentFrontMatter(
   return `---\n${lines}\n---\n\n${markdown}`;
 }
 
+/** Link text is plain Notion copy: escape what would end or nest the link. */
+function escapeLinkText(text: string): string {
+  return text.replace(/[\\[\]]/g, "\\$&");
+}
+
 function resultLine(item: PostToolItem): string {
   const date = item.publishedDate
     ? ` (${item.publishedDate.slice(0, 10)})`
     : "";
   const category = item.category ? ` [${item.category}]` : "";
   const description = item.description ? `: ${item.description}` : "";
-  return `- [${item.title}](${item.url})${date}${category}${description}`;
+  return `- [${escapeLinkText(item.title)}](${item.url})${date}${category}${description}`;
 }
 
 export function searchResultsToMarkdown(

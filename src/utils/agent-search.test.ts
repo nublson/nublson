@@ -65,6 +65,20 @@ describe("searchResultsToMarkdown", () => {
     );
   });
 
+  it("escapes brackets in titles so the link stays intact", () => {
+    expect(
+      searchResultsToMarkdown("why", [
+        {
+          title: "Why [ matters \\ [a]",
+          slug: "why",
+          url: "https://example.com/writings/why",
+        },
+      ]),
+    ).toContain(
+      "- [Why \\[ matters \\\\ \\[a\\]](https://example.com/writings/why)\n",
+    );
+  });
+
   it("says so when nothing matched", () => {
     expect(searchResultsToMarkdown("zzz", [])).toBe(
       "# Search results for: zzz\n\nNo posts matched. Try a shorter or different term.\n",
