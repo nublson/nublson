@@ -32,7 +32,7 @@ Run a single test file: `pnpm vitest run src/utils/formatter.test.ts`
 
 **Stack:** Next.js App Router · React 19 · TypeScript (strict) · Tailwind CSS v4 · shadcn/Radix UI · Notion as CMS
 
-**Content source:** All content (blog posts, work/projects, page hero sections) comes from Notion via `@notionhq/client`. The service layer lives entirely in `src/services/notion.tsx`. Data is filtered by `State === "Done"` and `Media === "Blog"` or `Media === "Project"` from a single Notion database (`NOTION_DATABASE_CONTENT_ID`). A second database (`NOTION_DATABASE_GEARS_ID`) stores tools/gear items.
+**Content source:** All content (blog posts, work/projects, page hero sections) comes from Notion via `@notionhq/client`. The service layer lives entirely in `src/services/notion.tsx`. Data is filtered by `State === "Done"` and `Media === "Blog"` or `Media === "Project"` from a single Notion database (`NOTION_DATABASE_CONTENT_ID`, the Posts data source). Outside production (`VERCEL_ENV !== "production"`: preview deploys and development) rows in `State === "Preview"` show too, in Posts, Books and Gears alike; there is no separate preview database. A second database (`NOTION_DATABASE_GEARS_ID`) stores tools/gear items.
 
 **Data flow:**
 1. `src/services/notion.tsx` — Notion API queries, wrapped with React `cache()` for deduplication and `unstable_cache()` for server-side caching (`revalidate = 10`).
