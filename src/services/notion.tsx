@@ -73,13 +73,22 @@ export const GEARS_SORTS: PublishedPageSort[] = [
   { property: "Updated", direction: "ascending" },
 ];
 
+/**
+ * Rows in `State = Preview` show on preview deploys and in development,
+ * never in production, so drafts can be checked against the same database.
+ * Every queried database (Posts, Books, Gears) must define the `Preview`
+ * option: Notion rejects a select filter on an option it doesn't have.
+ */
+const visibleStates =
+  process.env.VERCEL_ENV === "production" ? ["Done"] : ["Done", "Preview"];
+
 const publishedBaseFilters = (media?: string) => {
-  const filters = [
+  const filters: unknown[] = [
     {
-      property: "State",
-      select: {
-        equals: "Done",
-      },
+      or: visibleStates.map((state) => ({
+        property: "State",
+        select: { equals: state },
+      })),
     },
   ];
 
