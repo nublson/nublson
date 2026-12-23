@@ -36,6 +36,17 @@ export function balanceOf(lean: Lean, upper: number, lower: number): Balance {
   return upper / lower > HOLDS_UP_TO ? "teetering" : "steady";
 }
 
+/** 0 to 1: how scared a snowman should look about the way its head sits. */
+export function alarmOf(lean: Lean, upper: number, lower: number): number {
+  const balance = balanceOf(lean, upper, lower);
+  if (balance === "falling") return 1;
+  const swaying =
+    (Math.abs(lean.spin) - 0.5) / 2 +
+    (Math.abs(lean.angle - lean.rest) - 0.08) / 0.3;
+  const leastWorry = balance === "teetering" ? 0.6 : 0;
+  return Math.min(1, Math.max(leastWorry, swaying));
+}
+
 /** A ball that lands `angle` off centre, still moving sideways at `spin`. */
 export function land(angle: number, spin: number): Lean {
   // Nothing lands dead centre: the smallest error is what tips a top-heavy pair.

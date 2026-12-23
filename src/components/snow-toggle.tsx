@@ -18,7 +18,8 @@ export function SnowToggle() {
       variant="ghost"
       size="icon-sm"
       className={cn(
-        "cursor-pointer hover:text-foreground",
+        // 44px tall to the touch, without growing the header.
+        "relative cursor-pointer after:absolute after:-inset-x-0.5 after:-inset-y-1.5 hover:text-foreground",
         on ? "text-foreground" : "text-subtle-foreground",
       )}
       onClick={() => setSnow(!on)}

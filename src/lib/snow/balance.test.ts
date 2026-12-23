@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alarmOf,
   balanceOf,
   isCrushed,
   land,
@@ -53,5 +54,12 @@ describe("balance", () => {
   it("crushes a ball under far too much weight", () => {
     expect(isCrushed(16, [16, 16])).toBe(false);
     expect(isCrushed(10, [20])).toBe(true);
+  });
+
+  it("is calm when it sits well, and scared when it is about to go", () => {
+    expect(alarmOf({ angle: 0.05, spin: 0, rest: 0.05 }, 14, 16)).toBe(0);
+    expect(alarmOf(land(0, 0), 24, 16)).toBeGreaterThan(0.5);
+    expect(alarmOf(land(0, 4), 16, 16)).toBe(1);
+    expect(alarmOf(land(0.9, 0), 16, 16)).toBe(1);
   });
 });

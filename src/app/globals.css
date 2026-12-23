@@ -434,3 +434,13 @@ html[data-snow-cursor="grab"] * {
 html[data-snow-cursor="grabbing"] * {
   cursor: grabbing !important;
 }
+
+/* While it snows, a sideways swipe rolls snow instead of starting a pan. Only
+   the page is limited: code blocks and strips still scroll sideways. */
+html[data-snowing] body {
+  touch-action: pan-y pinch-zoom;
+}
+html[data-snow-rolling] body {
+  user-select: none;
+  -webkit-user-select: none;
+}
