@@ -1,3 +1,5 @@
+import { clamp, random } from "./world";
+
 /** Height of the snow at a point along a bank, in px. */
 export type Profile = (x: number) => number;
 
@@ -18,9 +20,6 @@ const TALLEST_DRIFT = 60;
 const TALLEST_DUNE = 170;
 /** Deepest snow in front of the text column at the foot of the window. */
 const COLUMN_DEPTH = 20;
-
-const clamp = (n: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, n));
 
 /** The lower of two heights, rounded off where they meet, as snow would be. */
 const softMin = (a: number, b: number) => {
@@ -59,5 +58,47 @@ export function dunes(width: number, height: number, phase: number): Profile {
     // Rises gently out of the column, then levels off.
     const dune = (tallest - column) * (1 - Math.exp(-((beside / 130) ** 1.6)));
     return softMin(column + dune * roll, column + beside * DRIFT_SLOPE + 9);
+  };
+}
+
+/** The lines of text just above the ledge, which snow must not cover. */
+export function textsAbove(ledge: Element): TextBox[] {
+  const { left, top } = ledge.getBoundingClientRect();
+  const walker = document.createTreeWalker(
+    ledge.closest("main") ?? document.body,
+    NodeFilter.SHOW_TEXT,
+  );
+  const range = document.createRange();
+  const texts: TextBox[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (ledge.contains(node)) break;
+    if (!node.nodeValue?.trim()) continue;
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      const gap = top - rect.bottom;
+      if (gap > 80 || gap < 0) continue;
+      texts.push({ left: rect.left - left, right: rect.right - left, gap });
+    }
+  }
+  return texts;
+}
+
+export function groundProfile(width: number) {
+  const scale = width < 640 ? 0.7 : 1;
+  const a = random(0, 6);
+  const b = random(0, 6);
+  return (x: number) => {
+    const edge = Math.abs(x / width - 0.5) * 2;
+    const wave = Math.sin(x / 95 + a) * 2 + Math.sin(x / 37 + b);
+    return scale * (8 + edge * edge * 13 + wave);
+  };
+}
+
+export function ledgeProfile(width: number) {
+  const a = random(0, 6);
+  return (x: number) => {
+    const end = clamp(Math.min(x, width - x) / 12, 0, 1);
+    const wave = Math.sin(x / 70 + a) * 1.3 + Math.sin(x / 23 + a * 2) * 0.5;
+    return (9 + wave) * Math.sqrt(1 - (1 - end) ** 2);
   };
 }
