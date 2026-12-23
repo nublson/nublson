@@ -171,6 +171,46 @@ describe("createHand", () => {
     expect(touch(400)).toBe(false);
   });
 
+  it("selects no text while a press that began on the snow lasts", () => {
+    current.snowballs.add({ x: 300, r: 13 });
+    const presses = {
+      "the ledge": [200, 292],
+      "beside a ball": [423, 276],
+      "the ground": [300, 595],
+    };
+    for (const [where, [x, y]] of Object.entries(presses)) {
+      send("pointerdown", x, y);
+      expect(root.dataset.snowRolling, where).toBe("");
+      send("pointermove", x + 40, y - 60);
+      expect(root.dataset.snowRolling, where).toBe("");
+      send("pointerup", x + 40, y - 60);
+      expect(root.dataset.snowRolling, where).toBeUndefined();
+    }
+  });
+
+  it("still counts as on the snow in the hole the pointer has just dug", () => {
+    const { world } = current;
+    for (let x = 200; x <= 400; x += 10) world.ground.heap(x, 400, 20);
+    const y = world.height - 20;
+    expect(world.ground.heightAt(300)).toBeGreaterThan(24);
+    send("pointermove", 300, y);
+    expect(world.ground.heightAt(300)).toBeLessThan(17);
+    send("pointerdown", 300, y);
+    expect(root.dataset.snowRolling).toBe("");
+  });
+
+  it("leaves text selectable from a press anywhere else", () => {
+    for (const [x, y] of [
+      [200, 200],
+      [200, 330],
+      [50, 295],
+    ]) {
+      send("pointerdown", x, y);
+      expect(root.dataset.snowRolling).toBeUndefined();
+      send("pointerup", x, y);
+    }
+  });
+
   it("stops listening and tidies up after itself", () => {
     const { hand, onPlay } = current;
     drag(200, 230, 296, "touch");
