@@ -19,6 +19,8 @@ export type Balance = "steady" | "teetering" | "falling";
 export const HOLDS_UP_TO = 1.3;
 /** From this many times the weight below, the lower ball is crushed. */
 const CRUSH_WEIGHT = 2.9;
+/** A knock (rad/s) that makes a well-stacked ball sway but never fall. */
+export const SAFE_SWAY = 2.4;
 /** Past this lean the upper ball has rolled off. */
 export const ROLLS_OFF_AT = 1.15;
 

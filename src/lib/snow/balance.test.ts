@@ -5,6 +5,7 @@ import {
   isCrushed,
   land,
   ROLLS_OFF_AT,
+  SAFE_SWAY,
   stepLean,
   type Lean,
 } from "./balance";
@@ -61,5 +62,18 @@ describe("balance", () => {
     expect(alarmOf(land(0, 0), 24, 16)).toBeGreaterThan(0.5);
     expect(alarmOf(land(0, 4), 16, 16)).toBe(1);
     expect(alarmOf(land(0.9, 0), 16, 16)).toBe(1);
+  });
+
+  it.each([
+    [12, 20],
+    [16, 16],
+    [20, 16],
+  ])("sways a ball of %i on %i without dropping it", (upper, lower) => {
+    for (const knock of [SAFE_SWAY, -SAFE_SWAY]) {
+      const lean = land(0.15, 0);
+      secondsUntilFall(lean, upper, lower);
+      lean.spin = knock;
+      expect(secondsUntilFall(lean, upper, lower)).toBeNull();
+    }
   });
 });

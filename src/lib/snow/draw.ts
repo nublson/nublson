@@ -1,17 +1,25 @@
 import { CELL, type SnowBank } from "./bank";
+import { findHills, type Hill } from "./hills";
 import type { Piece, PieceShape } from "./slump";
 
 type Ctx = CanvasRenderingContext2D;
 type Round = { x: number; y: number; r: number };
 
 export interface Paints {
+  /** Snow in full light. */
   snow: string;
+  /** The side turned away from the light: one flat tone, like cut paper. */
   shade: string;
   /** Outline that lifts white snow off the light theme's near-white page. */
   edge: string | null;
+  /** Dark specks over all the snow. */
   grain: CanvasPattern | null;
+  /** Dense lit specks, which break up the edge between light and shade. */
+  dust: CanvasPattern | null;
   flake: string;
   powder: string;
+  /** A soft puff of powder too fine to see as grains. */
+  mist: HTMLCanvasElement;
   crack: string;
   coal: string;
   carrot: string;
@@ -21,17 +29,35 @@ export interface Paints {
 }
 
 /** A tile of fine speckles that keeps large snow areas from looking flat. */
-function makeGrain(color: string): CanvasPattern | null {
+function makeGrain(color: string, count: number): CanvasPattern | null {
+  const size = 256;
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 96;
+  tile.width = tile.height = size;
   const ctx = tile.getContext("2d");
   if (!ctx) return null;
   ctx.fillStyle = color;
-  for (let i = 0; i < 260; i++) {
-    ctx.globalAlpha = 0.15 + Math.random() * 0.35;
-    ctx.fillRect(Math.random() * 96, Math.random() * 96, 1, 1);
+  for (let i = 0; i < count; i++) {
+    ctx.globalAlpha = 0.2 + Math.random() * 0.6;
+    ctx.fillRect(Math.random() * size, Math.random() * size, 1.3, 1.3);
   }
-  return ctx.createPattern(tile, "repeat");
+  const pattern = ctx.createPattern(tile, "repeat");
+  // Half size: as fine as a sharp screen can show.
+  pattern?.setTransform(new DOMMatrix().scale(0.5));
+  return pattern;
+}
+
+function makeMist(rgb: string): HTMLCanvasElement {
+  const puff = document.createElement("canvas");
+  puff.width = puff.height = 64;
+  const ctx = puff.getContext("2d");
+  if (!ctx) return puff;
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, `rgba(${rgb}, 0.5)`);
+  gradient.addColorStop(0.5, `rgba(${rgb}, 0.2)`);
+  gradient.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  return puff;
 }
 
 export function makePaints(dark: boolean): Paints {
@@ -44,26 +70,79 @@ export function makePaints(dark: boolean): Paints {
   return dark
     ? {
         ...shared,
-        snow: "#e9e9e9",
-        shade: "#e0e0e0",
+        snow: "#ececea",
+        shade: "#d3d3d4",
         edge: null,
-        grain: makeGrain("#b4b4b4"),
+        grain: makeGrain("#a9a9ab", 5200),
+        dust: makeGrain("#ececea", 15000),
         flake: "#ffffff",
         powder: "#f2f2f2",
+        mist: makeMist("232, 232, 232"),
         crack: "#a8a8a8",
         twig: "#6b6460",
       }
     : {
         ...shared,
         snow: "#ffffff",
-        shade: "#f0f1f3",
-        edge: "#cfd2d6",
-        grain: makeGrain("#c4c8ce"),
+        shade: "#e1e3e7",
+        edge: "#c9ccd1",
+        grain: makeGrain("#b9bdc4", 4200),
+        dust: makeGrain("#ffffff", 15000),
         flake: "#a9aeb6",
-        powder: "#c9cdd3",
+        powder: "#c3c7ce",
+        mist: makeMist("188, 193, 201"),
         crack: "#b3b8bf",
         twig: "#7a716b",
       };
+}
+
+/** The surface as it is drawn: pushed about by a jolt, and without corners. */
+function surfaceOf(heights: Float32Array, offsets?: Float32Array) {
+  let line = heights.map((h, i) =>
+    // Thin snow has little to give.
+    Math.max(0, h + (offsets?.[i] ?? 0) * Math.min(1, h / 8)),
+  );
+  for (let pass = 0; pass < 5; pass++) {
+    const from = line;
+    line = from.map((h, i) => {
+      // Bare patches stay bare, right up to their edge.
+      if (heights[i] < 0.4) return 0;
+      return ((from[i - 1] ?? h) + 2 * h + (from[i + 1] ?? h)) / 4;
+    });
+  }
+  return line;
+}
+
+/**
+ * The lit side of a hill. Its lower edge leaves the crest with a rounded nose,
+ * sweeps back down through the snow, and runs out in the dip (or, on the first
+ * hill, down at the floor).
+ */
+function litSide(line: Float32Array, hill: Hill, isFirst: boolean) {
+  const { from, crest, strength } = hill;
+  const lit = new Path2D();
+  const edge = new Path2D();
+  lit.moveTo(from * CELL, isFirst ? 8 : -line[from] - 6);
+  // Reaches above the surface; the snow's own outline trims it.
+  for (let i = from; i <= crest; i++) lit.lineTo(i * CELL, -line[i] - 6);
+  const breadth = (crest - from) * CELL;
+  const nose = Math.min(breadth * 0.22, line[crest] * 0.75) * strength;
+  const steps = 28;
+  for (let n = 0; n <= steps; n++) {
+    const t = n / steps;
+    const column = Math.round(crest - (crest - from) * t);
+    const x = column * CELL + nose * Math.sin(Math.PI * Math.min(1, t * 2.2));
+    const eased = t ** 0.85;
+    const depth = isFirst
+      ? Math.min(1.2, eased * 1.75)
+      : 0.74 * Math.sin(Math.PI * eased ** 0.8);
+    const y = -line[column] * (1 - depth * strength);
+    lit.lineTo(x, y);
+    if (n === 0) edge.moveTo(x, y);
+    else edge.lineTo(x, y);
+  }
+  lit.closePath();
+  return { lit, edge };
 }
 
 /** Paints the bank with its floor at y = 0, hanging `overhang` px below it. */
@@ -72,11 +151,13 @@ export function drawBank(
   bank: SnowBank,
   paints: Paints,
   overhang: number,
+  offsets?: Float32Array,
 ) {
-  const { heights, width } = bank;
+  const { width } = bank;
+  const heights = surfaceOf(bank.heights, offsets);
   const lastIndex = heights.length - 1;
   const xAt = (i: number) => Math.min(i * CELL, width);
-  const top = Math.max(90, heights.reduce((a, b) => Math.max(a, b), 0) + 10);
+  const top = heights.reduce((a, b) => Math.max(a, b), 0) + 10;
 
   // Each unbroken run of snow is its own shape, so cleared gaps stay clear.
   for (let i = 0; i <= lastIndex; i++) {
@@ -90,12 +171,9 @@ export function drawBank(
     surface.moveTo(xAt(start), 0);
     for (let j = start; j < end; j++) {
       const x = xAt(j);
-      surface.quadraticCurveTo(
-        x,
-        -heights[j],
-        (x + xAt(j + 1)) / 2,
-        -(heights[j] + heights[j + 1]) / 2,
-      );
+      const midX = (x + xAt(j + 1)) / 2;
+      const midY = -(heights[j] + heights[j + 1]) / 2;
+      surface.quadraticCurveTo(x, -heights[j], midX, midY);
     }
     surface.lineTo(xAt(end), -heights[end]);
     surface.lineTo(xAt(end), 0);
@@ -107,27 +185,33 @@ export function drawBank(
     }
     body.closePath();
 
-    ctx.fillStyle = paints.snow;
+    const left = xAt(start);
+    const span = xAt(end) - left;
+    ctx.fillStyle = paints.shade;
     ctx.fill(body);
     ctx.save();
     ctx.clip(body);
-    // Broad slanted facets, like cut paper.
-    ctx.fillStyle = paints.shade;
-    for (let x = 90, n = 1; x < width; n++) {
-      const breadth = 110 + 90 * Math.sin(n * 2.1);
-      const lean = (top / 90) * 40 * Math.cos(n * 1.7);
-      ctx.beginPath();
-      ctx.moveTo(x, 10);
-      ctx.lineTo(x + lean, -top);
-      ctx.lineTo(x + breadth - lean, -top);
-      ctx.lineTo(x + breadth, 10);
-      ctx.fill();
-      x += breadth + 260 + 120 * Math.sin(n * 3.3);
-    }
-    if (paints.grain) {
+    // Grain belongs to the shade; the light all but washes it out.
+    const speckle = (strength: number) => {
+      if (!paints.grain) return;
+      ctx.globalAlpha = strength;
       ctx.fillStyle = paints.grain;
-      ctx.fillRect(xAt(start), -top, xAt(end) - xAt(start), top + 10);
+      ctx.fillRect(left, -top, span, top + 10);
+      ctx.globalAlpha = 1;
+    };
+    speckle(0.6);
+    for (const [n, hill] of findHills(heights, start, end).entries()) {
+      const isFirst = n === 0 && hill.from - start < 4;
+      const { lit, edge } = litSide(heights, hill, isFirst);
+      ctx.fillStyle = paints.snow;
+      ctx.fill(lit);
+      if (!paints.dust) continue;
+      ctx.strokeStyle = paints.dust;
+      ctx.lineJoin = "round";
+      ctx.lineWidth = Math.min(16, 3 + heights[hill.crest] * 0.22);
+      ctx.stroke(edge);
     }
+    speckle(0.12);
     ctx.restore();
     if (paints.edge) {
       ctx.strokeStyle = paints.edge;
@@ -166,20 +250,28 @@ export function drawBall(
   }
   shape.closePath();
 
-  ctx.fillStyle = paints.snow;
-  ctx.fill(shape);
   ctx.save();
   ctx.clip(shape);
+  // The light stays where it is while the ball turns under it.
+  ctx.rotate(-rot);
   ctx.fillStyle = paints.shade;
-  ctx.beginPath();
-  ctx.moveTo(r * 0.2, -r * 1.2);
-  ctx.lineTo(r * 1.2, -r * 1.2);
-  ctx.lineTo(r * 1.2, r * 1.2);
-  ctx.lineTo(r * 0.55, r * 1.2);
-  ctx.fill();
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  const lit = new Path2D();
+  lit.arc(-r * 0.42, -r * 0.34, r * 1.02, 0, Math.PI * 2);
+  ctx.fillStyle = paints.snow;
+  ctx.fill(lit);
+  if (paints.dust) {
+    ctx.strokeStyle = paints.dust;
+    ctx.lineWidth = r * 0.22;
+    ctx.stroke(lit);
+  }
+  ctx.rotate(rot);
   if (paints.grain) {
+    // Enough to see it roll.
+    ctx.globalAlpha = 0.4;
     ctx.fillStyle = paints.grain;
     ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
   if (paints.edge) {
@@ -289,7 +381,7 @@ export function drawCap(
     ctx.strokeStyle = paints.edge;
     ctx.lineWidth = 1;
     ctx.lineJoin = "round";
-    ctx.stroke(shape);
+    ctx.stroke(outer);
   }
 }
 

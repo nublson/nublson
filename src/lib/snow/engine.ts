@@ -2,13 +2,14 @@ import { PanSession, type PanInfo } from "motion";
 import {
   alarmOf,
   balanceOf,
+  SAFE_SWAY,
   isCrushed,
   land,
   ROLLS_OFF_AT,
   stepLean,
   type Lean,
 } from "./balance";
-import { SnowBank } from "./bank";
+import { CELL, SnowBank } from "./bank";
 import {
   drawBall,
   drawBank,
@@ -23,6 +24,8 @@ import {
 } from "./draw";
 import { drift, dunes, type TextBox } from "./profiles";
 import { STIRS_FROM, stir, type Gust } from "./gust";
+import { keepScene, keptScene, starters, type RestingBall } from "./scene";
+import { Jolt, meeting } from "./jolt";
 import { Slump } from "./slump";
 import { heft, rollingDrag, throwShare, thump } from "./weight";
 
@@ -68,6 +71,11 @@ const SCARF_SECONDS = 20;
 const CAP_SECONDS = 50;
 /** A hard landing is felt this far along the ledge. */
 const THUMP_REACH = 170;
+
+/** Scrolling this fast (px/s) makes the ledge hit the ground at full force. */
+const FULL_IMPACT = 1600;
+/** Further than this in one frame is a jump to elsewhere, not a scroll. */
+const SCROLL_JUMP = 400;
 
 interface Flake {
   x: number;
@@ -130,6 +138,9 @@ interface Ball {
   flail: number;
   /** 0 to 1: the fresh snow lying on top. */
   cap: number;
+  /** Tossed this high off the ledge, and how fast it is going up. */
+  hop: number;
+  hopSpeed: number;
 }
 
 /** What a snowman leaves behind, on the ledge. */
@@ -229,12 +240,18 @@ export function startSnow(canvases: SnowCanvases): () => void {
   let height = 0;
   let flakes: Flake[] = [];
   let powder: Powder[] = [];
+  /** Powder too fine to see as grains; `r` grows and `life` runs from 1. */
+  let mist: Powder[] = [];
   let spills: Spill[] = [];
   let nextSpill = 0;
   /** Seconds it has been snowing; it doesn't count while the tab is hidden. */
   let snowedFor = 0;
   let balls: Ball[] = [];
   let ground = new SnowBank(1, () => 0);
+  let groundJolt = new Jolt(ground.heights.length);
+  let ledgeJolt = new Jolt(0);
+  /** How high the ledge was above the bottom of the screen last frame. */
+  let ledgeWas: number | null = null;
 
   let ledgeEl: Element | null = null;
   let ledgeBank: SnowBank | null = null;
@@ -243,6 +260,12 @@ export function startSnow(canvases: SnowCanvases): () => void {
   let ledgeBottom = 0;
   let ledgePageY = 0;
   let nextLedgeLookup = 0;
+  /** The page the ledge is on: by the time it's gone, the address is new. */
+  let ledgePage = "";
+  /** The ledge's last width, which the balls on it are placed by. */
+  let ledgeWidth = 0;
+  /** The visitor has moved some snow here, so it's worth keeping. */
+  let played = false;
 
   let pointer: { x: number; y: number; t: number } | null = null;
   let pointerVx = 0;
@@ -331,6 +354,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
       dunes(width, height, random(0, 6)),
       Math.min(1, snowedFor / GROUND_FULL_SECONDS),
     );
+    groundJolt = new Jolt(ground.heights.length);
+    ledgeWas = null;
     spills = [];
     const count = Math.round(clamp((width * height) / 9000, 30, 150));
     flakes = Array.from({ length: count }, () => makeFlake(random(0, height)));
@@ -339,6 +364,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
   const findLedge = (now: number) => {
     if (!ledgeEl?.isConnected) {
       if (ledgeEl) {
+        keep();
         ledgeEl = null;
         ledgeBank = null;
         slumps = [];
@@ -350,6 +376,9 @@ export function startSnow(canvases: SnowCanvases): () => void {
       nextLedgeLookup = now + 400;
       ledgeEl = document.querySelector(LEDGE_SELECTOR);
       if (!ledgeEl) return;
+      ledgePage = window.location.pathname;
+      ledgeWidth = 0;
+      played = false;
     }
     const rect = ledgeEl.getBoundingClientRect();
     const pageY = rect.top + window.scrollY;
@@ -363,18 +392,172 @@ export function startSnow(canvases: SnowCanvases): () => void {
     if (rect.width < 1) {
       ledgeBank = null;
     } else if (!ledgeBank || Math.abs(ledgeBank.width - rect.width) > 1) {
+      const texts = textsAbove(ledgeEl);
+      const resting = ledgeWidth > 0 ? restingBalls() : null;
       ledgeBank = new SnowBank(
         rect.width,
         ledgeProfile(rect.width),
         0.6,
-        drift(rect.width, textsAbove(ledgeEl), random(0, 6)),
+        drift(rect.width, texts, random(0, 6)),
         Math.min(1, snowedFor / LEDGE_FULL_SECONDS),
       );
+      ledgeJolt = new Jolt(ledgeBank.heights.length);
+      ledgeWas = null;
       slumps = [];
       scarf = null;
       dirty = true;
       balls = balls.filter((ball) => ball.mode !== "ledge");
+      ledgeWidth = rect.width;
+      if (resting) {
+        setOut(resting);
+        return;
+      }
+      const kept = keptScene(ledgePage);
+      // It has been snowing on them in the meantime.
+      if (kept) setOut(kept.balls, kept.secondsAway / CAP_SECONDS);
+      else setOut(starters(rect.width, texts));
     }
+  };
+
+  /**
+   * Scrolling moves the ledge through the snow on the ground. Column by column,
+   * wherever the two meet, the ground gives way, powder flies and whatever
+   * stands on the ledge is tossed, as hard as the page is scrolled.
+   */
+  const stepImpact = (elapsed: number, dt: number) => {
+    const before = ledgeWas;
+    const after = height - ledgeY;
+    ledgeWas = ledgeBank ? after : null;
+    groundJolt.step(dt);
+    ledgeJolt.step(dt);
+    if (!ledgeBank || before === null || elapsed <= 0) return;
+    if (after < -LEDGE_ROOM || after > height) return;
+    if (Math.abs(after - before) > SCROLL_JUMP) return;
+    const speed = Math.abs(after - before) / elapsed;
+    // Rises fast at first, so an unhurried scroll is felt too.
+    const force = Math.sqrt(Math.min(1, speed / FULL_IMPACT));
+    const first = Math.max(0, Math.ceil(ledgeX / CELL));
+    const last = Math.min(
+      ground.heights.length - 1,
+      Math.floor((ledgeX + ledgeBank.width) / CELL),
+    );
+    let met = false;
+    for (let i = first; i <= last; i++) {
+      const depth = ground.heights[i];
+      // Snow makes way for the ledge while it is in there.
+      if (after > 0 && after < depth) {
+        groundJolt.hold(i, Math.min(8, Math.min(depth - after, after) * 0.7));
+      }
+      const x = i * CELL;
+      const along = x - ledgeX;
+      const way = meeting(before, after, depth, ledgeBank.heightAt(along));
+      if (way === 0) continue;
+      met = true;
+      groundJolt.kick(i, way * (30 + 260 * force));
+      ledgeJolt.kick(Math.round(along / CELL), way * (20 + 190 * force));
+      if (Math.random() < 0.7 * force) spray(x, height - depth, force);
+      if (Math.random() < 0.025 * force) {
+        ground.dent(x, random(12, 28), 0.45 * force);
+      }
+      for (const ball of balls) {
+        if (ball.mode !== "ledge" || ball.below) continue;
+        if (Math.abs(ball.x - along) > CELL / 2) continue;
+        toss(ball, force);
+      }
+    }
+    if (met) wakeGround();
+  };
+
+  /** Up in a hop, light balls higher; a snowman sways but keeps its head. */
+  const toss = (ball: Ball, force: number) => {
+    if (ball.hop > 0) return;
+    ball.hopSpeed = (60 + 270 * force) * (1 - 0.35 * heft(ball.r));
+    for (let next = above(ball); next; next = above(next)) {
+      const way = Math.random() < 0.5 ? -1 : 1;
+      next.lean.spin = way * SAFE_SWAY * force;
+    }
+  };
+
+  /** Fine grains, and now and then a soft puff that hangs behind them. */
+  const spray = (x: number, y: number, force: number) => {
+    const outwards = ((x - width / 2) / width) * 260 * force;
+    if (mist.length < 44 && Math.random() < 0.7) {
+      mist.push({
+        x,
+        y: y - random(0, 6),
+        vx: outwards * 0.4 + random(-20, 20),
+        vy: -random(20, 40 + 70 * force),
+        r: random(7, 12 + 10 * force),
+        life: 1,
+      });
+    }
+    for (let i = 0; i < 1 + 2 * force && powder.length < 260; i++) {
+      // Mostly low and slow, with a few thrown high.
+      const kick = Math.random() ** 2;
+      powder.push({
+        x: x + random(-4, 4),
+        y: y - random(0, 4),
+        vx: outwards + random(-60, 60) * (0.5 + kick),
+        vy: -(50 + kick * 330) * (0.4 + 0.6 * force) - random(0, 40),
+        r: random(0.45, 1.5),
+        life: random(0.4, 0.95),
+      });
+    }
+  };
+
+  /** What stands on the ledge, each ball after the one it stands on. */
+  const restingBalls = (): RestingBall[] => {
+    const order = balls.filter((ball) => ball.mode === "ledge" && !ball.below);
+    for (const ball of order) {
+      // Grows as it goes: whatever stands on this one is looked at later.
+      const upper = above(ball);
+      if (upper) order.push(upper);
+    }
+    return order.map(({ x, r, rot, seed, cap, below, lean }) => ({
+      at: clamp(x / ledgeWidth, 0, 1),
+      r,
+      rot,
+      seed,
+      cap,
+      on: below ? order.indexOf(below) : -1,
+      angle: lean.angle,
+      rest: lean.rest,
+    }));
+  };
+
+  const setOut = (resting: RestingBall[], extraCap = 0) => {
+    const placed: Ball[] = [];
+    for (const [i, ball] of resting.entries()) {
+      const { at, r, rot, seed, cap, on, angle, rest } = ball;
+      const below = on < 0 ? null : placed[on];
+      const isTop = !resting.some((other) => other.on === i);
+      placed.push({
+        mode: "ledge",
+        x: at * ledgeWidth,
+        y: -r,
+        vx: 0,
+        vy: 0,
+        r,
+        rot,
+        seed,
+        below,
+        lean: { angle, spin: 0, rest },
+        gap: below ? (r + below.r) * SEATED : 0,
+        // Already dressed: it has been standing here all along.
+        headFor: below && isTop ? 1 : 0,
+        alarm: 0,
+        flail: 0,
+        cap: Math.min(1, cap + extraCap),
+        hop: 0,
+        hopSpeed: 0,
+      });
+    }
+    balls.push(...placed);
+    wake();
+  };
+
+  const keep = () => {
+    if (played && ledgeWidth > 0) keepScene(ledgePage, restingBalls());
   };
 
   const puff = (x: number, y: number, count: number, vx = 0, power = 1) => {
@@ -412,6 +595,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
     ball.lean = upright();
     ball.headFor = 0;
     ball.alarm = 0;
+    ball.hop = 0;
+    ball.hopSpeed = 0;
   };
 
   const dropAbove = (ball: Ball) => {
@@ -685,7 +870,18 @@ export function startSnow(canvases: SnowCanvases): () => void {
       ball.r * 0.45,
       1 - Math.exp(-dt * 14),
     );
-    ball.y = -ball.r * 0.94 - bank.heightAt(ball.x) * 0.25;
+    if (ball.hopSpeed !== 0 || ball.hop > 0) {
+      ball.hopSpeed -= GRAVITY * dt;
+      ball.hop += ball.hopSpeed * dt;
+      if (ball.hop <= 0) {
+        // Snow swallows most of the fall.
+        const back = -ball.hopSpeed * 0.28;
+        ball.hop = 0;
+        ball.hopSpeed = back > 45 ? back : 0;
+        if (back > 45) puff(ledgeX + ball.x, ledgeY - 3, 4, 0, 0.45);
+      }
+    }
+    ball.y = -ball.r * 0.94 - bank.heightAt(ball.x) * 0.25 - ball.hop;
     if (ball.x < -ball.r * 0.2 || ball.x > bank.width + ball.r * 0.2) {
       dropAbove(ball);
       toAir(ball);
@@ -810,6 +1006,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
       return;
     }
     wake();
+    played = true;
     if (touch && !touchRolling) {
       touchRolling = true;
       // A slow roll must not turn into a text selection.
@@ -870,6 +1067,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
         alarm: 0,
         flail: 0,
         cap: 0,
+        hop: 0,
+        hopSpeed: 0,
       });
       packed = 0;
     }
@@ -910,6 +1109,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
     wake();
     event.preventDefault();
     event.stopPropagation();
+    played = true;
     dropAbove(ball);
     toAir(ball);
     ball.mode = "held";
@@ -1057,6 +1257,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
 
   const isBallMoving = (ball: Ball) => {
     if (ball.mode !== "ledge" || ball.vx !== 0) return true;
+    if (ball.hop > 0 || ball.hopSpeed !== 0) return true;
     if (!ball.below) return false;
     const seated = (ball.r + ball.below.r) * SEATED;
     return (
@@ -1070,7 +1271,10 @@ export function startSnow(canvases: SnowCanvases): () => void {
   const isLively = (now: number) =>
     now < awakeUntil ||
     powder.length > 0 ||
+    mist.length > 0 ||
     slumps.length > 0 ||
+    groundJolt.active ||
+    ledgeJolt.active ||
     (scarf !== null && scarf.vy !== 0) ||
     balls.some(isBallMoving);
 
@@ -1127,6 +1331,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
     ground.step(elapsed, REGROW_SECONDS, GROUND_FULL_SECONDS);
     ledgeBank?.step(elapsed, REGROW_SECONDS, LEDGE_FULL_SECONDS);
     stepSpills(elapsed);
+    stepImpact(elapsed, dt);
 
     // A slow breeze that keeps changing its mind.
     const seconds = now / 1000;
@@ -1157,8 +1362,22 @@ export function startSnow(canvases: SnowCanvases): () => void {
     }
     slumps = slumps.filter((slump) => !slump.done);
     stepScarf(elapsed);
-    listenForTouch(balls.length > 0);
+    const ledgeInView = ledgeY > -LEDGE_ROOM && ledgeY < height + LEDGE_ROOM;
+    listenForTouch(
+      balls.some((ball) => ball.mode !== "ledge" || ledgeInView),
+    );
 
+    mist = mist.filter((puff) => {
+      puff.life -= dt * 1.3;
+      // The air stops it almost at once, and then it only spreads.
+      const slower = Math.exp(-dt * 3);
+      puff.vx *= slower;
+      puff.vy *= slower;
+      puff.x += puff.vx * dt;
+      puff.y += puff.vy * dt;
+      puff.r += dt * 16;
+      return puff.life > 0;
+    });
     powder = powder.filter((grain) => {
       grain.life -= dt;
       grain.vy += 700 * dt;
@@ -1196,7 +1415,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
         drawPiece(ledgeCtx, piece, slump.shapeOf(i), paints),
       );
     }
-    drawBank(ledgeCtx, ledgeBank, paints, 2);
+    drawBank(ledgeCtx, ledgeBank, paints, 2, ledgeJolt.offsets);
 
     if (scarf) {
       const fade = clamp(SCARF_SECONDS - scarf.age, 0, 1);
@@ -1260,9 +1479,16 @@ export function startSnow(canvases: SnowCanvases): () => void {
     const dpr = resizeCanvas(canvases.front, width, height);
     frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     frontCtx.clearRect(0, 0, width, height);
+    // Behind the ground, so it rises out of the snow.
+    for (const { x, y, r, life } of mist) {
+      frontCtx.globalAlpha = life * 0.32;
+      // Low and wide: a haze along the ground rather than round clouds.
+      frontCtx.drawImage(paints.mist, x - r * 2.4, y - r, r * 4.8, r * 2);
+    }
+    frontCtx.globalAlpha = 1;
     frontCtx.save();
     frontCtx.translate(0, height);
-    drawBank(frontCtx, ground, paints, 0);
+    drawBank(frontCtx, ground, paints, 0, groundJolt.offsets);
     frontCtx.restore();
     for (const ball of balls) {
       if (ball.mode !== "ledge") drawBall(frontCtx, ball, paints);
@@ -1296,7 +1522,9 @@ export function startSnow(canvases: SnowCanvases): () => void {
     const lively = isLively(now);
     const frontBusy =
       now < groundUntil ||
+      groundJolt.active ||
       powder.length > 0 ||
+      mist.length > 0 ||
       balls.some((ball) => ball.mode !== "ledge");
     const rested = dirty || now - lastRepaint > IDLE_REPAINT_MS;
     if (rested) lastRepaint = now;
@@ -1319,7 +1547,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
   /**
    * Only a listener that may block can stop a touch from scrolling, and it
    * makes the browser wait for us on every touch, so it's there only while
-   * there is a ball to pick up.
+   * there is a ball in view to pick up.
    */
   let touchAbort: AbortController | null = null;
   const listenForTouch = (needed: boolean) => {
@@ -1357,6 +1585,15 @@ export function startSnow(canvases: SnowCanvases): () => void {
     },
     { passive: true, signal },
   );
+  // The last chances to save before a reload, or a phone closing the page.
+  window.addEventListener("pagehide", keep, { signal });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.visibilityState === "hidden") keep();
+    },
+    { signal },
+  );
   // Sideways swipes roll snow; vertical ones still scroll (globals.css). A
   // zoomed-in page needs them back, to be able to move sideways at all.
   const reserveSwipes = () => {
@@ -1369,6 +1606,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
   frame = requestAnimationFrame(tick);
 
   return () => {
+    keep();
     cancelAnimationFrame(frame);
     window.clearTimeout(idleTimer);
     abort.abort();
