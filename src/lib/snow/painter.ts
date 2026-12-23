@@ -30,12 +30,18 @@ export interface SnowCanvases {
   front: HTMLCanvasElement;
 }
 
+/** A chunk of a broken ball is a good deal rougher than a rolled one. */
+const CHUNK_LUMPS = 0.09;
+
+/** Canvas pixels per CSS pixel: as sharp as the screen, up to a phone's 3. */
+const screenDensity = () => Math.min(window.devicePixelRatio || 1, 3);
+
 function resizeCanvas(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
 ): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = screenDensity();
   const w = Math.round(width * dpr);
   const h = Math.round(height * dpr);
   if (canvas.width !== w || canvas.height !== h) {
@@ -71,9 +77,19 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   if (!backCtx || !ledgeCtx || !frontCtx) return null;
   const { world, flakes, spills, snowballs, powder, remains, impact } = scene;
   const { ledge } = world;
-  let paints = makePaints(false);
+  let isDark = false;
+  let density = screenDensity();
+  let paints = makePaints(isDark, density);
+
+  /** The grain is made for one density, which changes with zoom and screen. */
+  const matchDensity = () => {
+    if (screenDensity() === density) return;
+    density = screenDensity();
+    paints = makePaints(isDark, density);
+  };
 
   const drawLedge = () => {
+    matchDensity();
     const canvas = canvases.ledge;
     if (!ledge.bank) {
       canvas.classList.add("hidden");
@@ -105,6 +121,7 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     ledgeCtx.beginPath();
     ledgeCtx.rect(-LEDGE_SIDE, -LEDGE_ROOM, right - left + LEDGE_SIDE, LEDGE_ROOM);
     ledgeCtx.clip();
+    drawBroken(ledgeCtx, "ledge");
     drawRemains(ledgeCtx, ({ place }) => place === "ledge");
     ledgeCtx.restore();
     drawBank(ledgeCtx, ledge.bank, paints, 2, impact.ledge.offsets);
@@ -121,6 +138,19 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
         drawPiece(ctx, piece, heap.slump.shapeOf(i), paints),
       );
       ctx.restore();
+    }
+  };
+
+  /** What a burst ball leaves in the snow, which closes over it. */
+  const drawBroken = (ctx: CanvasRenderingContext2D, place: Place) => {
+    const { cores, chunks } = snowballs.bursts;
+    for (const core of cores) {
+      if (core.place === place) drawBall(ctx, core, paints);
+    }
+    for (const chunk of chunks) {
+      if (chunk.mode === "lying" && chunk.place === place) {
+        drawBall(ctx, chunk, paints, CHUNK_LUMPS);
+      }
     }
   };
 
@@ -185,6 +215,7 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   };
 
   const drawFront = () => {
+    matchDensity();
     const dpr = resizeCanvas(canvases.front, world.width, world.height);
     frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     frontCtx.clearRect(0, 0, world.width, world.height);
@@ -199,6 +230,7 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     frontCtx.translate(0, world.height);
     // In front of what stands on it, which is a little sunk in.
     drawHeaps(frontCtx, "ground");
+    drawBroken(frontCtx, "ground");
     drawBalls(frontCtx, "ground");
     drawRemains(frontCtx, (p) => p.place === "ground" && p.sunk > 0);
     drawBank(frontCtx, world.ground, paints, 0, impact.ground.offsets);
@@ -219,6 +251,10 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
       frontCtx.fill();
     }
     frontCtx.globalAlpha = 1;
+    // Over the powder, which looks like dirt on white snow.
+    for (const chunk of snowballs.bursts.chunks) {
+      if (chunk.mode === "air") drawBall(frontCtx, chunk, paints, CHUNK_LUMPS);
+    }
   };
 
   return {
@@ -226,7 +262,8 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     drawFront,
     drawLedge,
     setDark: (dark: boolean) => {
-      paints = makePaints(dark);
+      isDark = dark;
+      paints = makePaints(isDark, density);
     },
   };
 }

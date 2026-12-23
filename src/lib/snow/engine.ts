@@ -264,6 +264,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
       impact.ground.active ||
       powder.active ||
       remains.flying ||
+      snowballs.bursts.active ||
       (lively && (snowballs.onGround || remains.onGround)) ||
       snowballs.balls.some((ball) => ball.mode !== "resting");
     const rested = dirty || now - lastRepaint > IDLE_REPAINT_MS;

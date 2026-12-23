@@ -9,6 +9,7 @@ import {
   type Lean,
 } from "./balance";
 import type { SnowBank } from "./bank";
+import { createBursts } from "./burst";
 import type { Powder } from "./powder";
 import type { Remains } from "./remains";
 import type { RestingBall } from "./scene";
@@ -31,7 +32,7 @@ const MAX_BALL = 30;
 export const MIN_BALL = 5;
 /** Share of swept snow that sticks to a ball; the rest is powder. */
 export const PACKING = 0.45;
-/** Landing faster than this (px/s) shatters a ball into a mound. */
+/** Landing faster than this (px/s) shatters a ball into chunks. */
 const SHATTER_SPEED = 620;
 /** Two balls already make a snowman; one more than this brings it down. */
 const TALLEST = 3;
@@ -121,6 +122,7 @@ export function createSnowballs(
   const { ledge } = world;
   let balls: Ball[] = [];
   let heaps: Heap[] = [];
+  const bursts = createBursts(world, powder, wakeGround);
 
   const above = (ball: Ball) => balls.find((other) => other.below === ball);
 
@@ -249,11 +251,11 @@ export function createSnowballs(
     wakeGround();
   };
 
-  const shatterOnLedge = (ball: Ball) => {
-    powder.puff(ball.x, ledge.y - 6, 14);
-    ball.x -= ledge.x;
-    ball.y = -ball.r;
-    crumble([ball], 0.6, "ledge");
+  /** Lands too hard to stay whole. */
+  const shatterOn = (place: Place, ball: Ball) => {
+    remove(ball);
+    shake(place, ball.x - shelfOf(world, place).x, thump(ball.r, ball.vy));
+    bursts.intoSnow(ball, place);
   };
 
   /** One ball too many: the whole snowman comes down in a heap. */
@@ -318,8 +320,7 @@ export function createSnowballs(
 
   /** Thrown down too hard: it bursts, and what it hit gets a knock. */
   const burstOnStack = (ball: Ball, other: Ball) => {
-    powder.puff(ball.x, ball.y, 18, ball.vx, 1.2);
-    shelfOf(world, other.place).bank?.heap(other.x, areaOf(ball.r) * 0.4);
+    bursts.inAir(ball);
     if (other.below) other.lean.spin += clamp(ball.vx * 0.01, -6, 6);
     remove(ball);
   };
@@ -370,13 +371,8 @@ export function createSnowballs(
     }
   };
 
-  /** A big ball presses into the snow, throws some up and shakes its neighbours. */
-  const landOn = (place: Place, ball: Ball, x: number) => {
-    const force = thump(ball.r, ball.vy);
-    const shelf = shelfOf(world, place);
-    const soft = place === "ground" ? 0.3 : 1;
-    shelf.bank?.dent(x, ball.r * (1 + force * 0.6), (0.3 + 0.6 * force) * soft);
-    powder.puff(ball.x, ball.y + ball.r - 3, Math.round(3 + 16 * force), 0, 0.5 + 0.7 * force);
+  /** A landing makes the snowmen around it sway. */
+  const shake = (place: Place, x: number, force: number) => {
     for (const other of balls) {
       if (other.mode !== "resting" || !other.below) continue;
       if (other.place !== place) continue;
@@ -384,6 +380,16 @@ export function createSnowballs(
       const near = 1 - Math.abs(away) / THUMP_REACH;
       if (near > 0) other.lean.spin += Math.sign(away || 1) * near * force * 3.5;
     }
+  };
+
+  /** A big ball presses into the snow, throws some up and shakes its neighbours. */
+  const landOn = (place: Place, ball: Ball, x: number) => {
+    const force = thump(ball.r, ball.vy);
+    const shelf = shelfOf(world, place);
+    const soft = place === "ground" ? 0.3 : 1;
+    shelf.bank?.dent(x, ball.r * (1 + force * 0.6), (0.3 + 0.6 * force) * soft);
+    powder.puff(ball.x, ball.y + ball.r - 3, Math.round(3 + 16 * force), 0, 0.5 + 0.7 * force);
+    shake(place, x, force);
     ball.mode = "resting";
     ball.place = place;
     ball.x = x;
@@ -449,7 +455,7 @@ export function createSnowballs(
         previousY < ledge.y &&
         ball.y + ball.r >= ledge.y
       ) {
-        if (ball.vy > SHATTER_SPEED) shatterOnLedge(ball);
+        if (ball.vy > SHATTER_SPEED) shatterOn("ledge", ball);
         else landOn("ledge", ball, x);
         return;
       }
@@ -463,8 +469,9 @@ export function createSnowballs(
     ) {
       wakeGround();
       const inside = ball.x > ball.r && ball.x < world.width - ball.r;
-      if (inside && ball.vy >= 0 && ball.vy <= SHATTER_SPEED) {
-        landOn("ground", ball, ball.x);
+      if (inside && ball.vy >= 0) {
+        if (ball.vy > SHATTER_SPEED) shatterOn("ground", ball);
+        else landOn("ground", ball, ball.x);
         return;
       }
       world.ground.heap(ball.x, Math.min(500, areaOf(ball.r) * 0.35));
@@ -628,6 +635,7 @@ export function createSnowballs(
   /** Takes everything away, for a ledge that is gone or laid out anew. */
   const clear = () => {
     heaps = [];
+    bursts.clear();
     balls = balls.filter((ball) => ball.mode !== "resting");
   };
 
@@ -642,6 +650,7 @@ export function createSnowballs(
       stepCap(ball, elapsed);
     }
     collide();
+    bursts.step(dt);
     for (const { slump, place } of heaps) {
       const { bank } = shelfOf(world, place);
       bank?.heap(slump.x, slump.step(dt), slump.spread);
@@ -658,6 +667,8 @@ export function createSnowballs(
     get heaps(): readonly Heap[] {
       return heaps;
     },
+    /** What is left of balls that hit too hard. */
+    bursts,
     /** Something of theirs is on the ground. */
     get onGround() {
       return (
@@ -668,6 +679,7 @@ export function createSnowballs(
     get moving() {
       return (
         heaps.length > 0 ||
+        bursts.active ||
         balls.some(isBallMoving)
       );
     },
