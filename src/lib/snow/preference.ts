@@ -7,15 +7,39 @@ const listeners = new Set<() => void>();
 /** Keeps the toggle working for the visit when storage is blocked. */
 let sessionChoice: string | null = null;
 
+/** Calls back just after every midnight, as the season may start or end. */
+function onNewDay(callback: () => void) {
+  let timer = 0;
+  const wait = () => {
+    const now = new Date();
+    const midnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+    );
+    timer = window.setTimeout(() => {
+      callback();
+      wait();
+    }, midnight.getTime() - now.getTime() + 1000);
+  };
+  wait();
+  return () => window.clearTimeout(timer);
+}
+
 function subscribe(listener: () => void) {
   const motion = window.matchMedia(REDUCED_MOTION);
   listeners.add(listener);
   motion.addEventListener("change", listener);
   window.addEventListener("storage", listener);
+  // Timers stop while a device sleeps, so look again when the tab comes back.
+  document.addEventListener("visibilitychange", listener);
+  const stopWaiting = onNewDay(listener);
   return () => {
     listeners.delete(listener);
     motion.removeEventListener("change", listener);
     window.removeEventListener("storage", listener);
+    document.removeEventListener("visibilitychange", listener);
+    stopWaiting();
   };
 }
 

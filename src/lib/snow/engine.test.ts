@@ -101,7 +101,8 @@ describe("startSnow", () => {
     const canvases = makeCanvases();
     stop = startSnow(canvases);
     vi.advanceTimersByTime(100);
-    expect(canvases.ledge.style.display).toBe("block");
+    expect(canvases.ledge).not.toHaveClass("hidden");
+    expect(canvases.ledge.style.display).toBe("");
     expect(canvases.ledge.style.transform).toBe("translate(60px, 110px)");
   });
 
@@ -129,13 +130,13 @@ describe("startSnow", () => {
     vi.advanceTimersByTime(3000);
     document.querySelector("ul")!.remove();
     vi.advanceTimersByTime(500);
-    expect(canvases.ledge.style.display).toBe("none");
+    expect(canvases.ledge).toHaveClass("hidden");
     expect(keptScene(window.location.pathname)).not.toBeNull();
 
     document.body.innerHTML = "<main><ul data-snow-ledge></ul></main>";
     placeLedge(150);
     vi.advanceTimersByTime(500);
-    expect(canvases.ledge.style.display).toBe("block");
+    expect(canvases.ledge).not.toHaveClass("hidden");
     expect(canvases.ledge.style.transform).toBe("translate(110px, 110px)");
   });
 });

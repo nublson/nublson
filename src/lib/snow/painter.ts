@@ -75,14 +75,15 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     const { balls, scarf, slumps } = snowballs;
     const canvas = canvases.ledge;
     if (!ledge.bank) {
-      canvas.style.display = "none";
+      canvas.classList.add("hidden");
       return;
     }
     // Clamped to the page so a ball at the edge never adds a scrollbar.
     const left = Math.max(0, ledge.x - LEDGE_SIDE);
     const right = Math.min(world.width, ledge.x + ledge.bank.width + LEDGE_SIDE);
     const top = ledge.y + window.scrollY - LEDGE_ROOM;
-    canvas.style.display = "block";
+    // A class, as an inline style would override `print:hidden`.
+    canvas.classList.remove("hidden");
     canvas.style.transform = `translate(${left}px, ${top}px)`;
     const h = LEDGE_ROOM + LEDGE_DROP;
     const dpr = resizeCanvas(canvas, right - left, h);
