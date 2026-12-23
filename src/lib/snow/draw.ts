@@ -31,9 +31,18 @@ export interface Paints {
   stone: string;
 }
 
-/** A tile of fine speckles that keeps large snow areas from looking flat. */
-function makeGrain(color: string, count: number): CanvasPattern | null {
-  const size = 256;
+/**
+ * A tile of fine speckles that keeps large snow areas from looking flat. Made
+ * at the screen's own density, so it is never stretched and blurred.
+ */
+function makeGrain(
+  color: string,
+  count: number,
+  density: number,
+): CanvasPattern | null {
+  const scale = Math.max(2, density);
+  const size = Math.round(128 * scale);
+  const speck = 0.65 * scale;
   const tile = document.createElement("canvas");
   tile.width = tile.height = size;
   const ctx = tile.getContext("2d");
@@ -41,11 +50,10 @@ function makeGrain(color: string, count: number): CanvasPattern | null {
   ctx.fillStyle = color;
   for (let i = 0; i < count; i++) {
     ctx.globalAlpha = 0.2 + Math.random() * 0.6;
-    ctx.fillRect(Math.random() * size, Math.random() * size, 1.3, 1.3);
+    ctx.fillRect(Math.random() * size, Math.random() * size, speck, speck);
   }
   const pattern = ctx.createPattern(tile, "repeat");
-  // Half size: as fine as a sharp screen can show.
-  pattern?.setTransform(new DOMMatrix().scale(0.5));
+  pattern?.setTransform(new DOMMatrix().scale(1 / scale));
   return pattern;
 }
 
@@ -63,7 +71,7 @@ function makeMist(rgb: string): HTMLCanvasElement {
   return puff;
 }
 
-export function makePaints(dark: boolean): Paints {
+export function makePaints(dark: boolean, density: number): Paints {
   const shared = {
     coal: "#2a2a2a",
     carrot: "#e07a3f",
@@ -76,8 +84,8 @@ export function makePaints(dark: boolean): Paints {
         snow: "#ececea",
         shade: "#d3d3d4",
         edge: null,
-        grain: makeGrain("#a9a9ab", 5200),
-        dust: makeGrain("#ececea", 15000),
+        grain: makeGrain("#a9a9ab", 5200, density),
+        dust: makeGrain("#ececea", 15000, density),
         flake: "#ffffff",
         powder: "#f2f2f2",
         mist: makeMist("232, 232, 232"),
@@ -90,8 +98,8 @@ export function makePaints(dark: boolean): Paints {
         snow: "#ffffff",
         shade: "#e1e3e7",
         edge: "#c9ccd1",
-        grain: makeGrain("#b9bdc4", 4200),
-        dust: makeGrain("#ffffff", 15000),
+        grain: makeGrain("#b9bdc4", 4200, density),
+        dust: makeGrain("#ffffff", 15000, density),
         flake: "#a9aeb6",
         powder: "#c3c7ce",
         mist: makeMist("188, 193, 201"),

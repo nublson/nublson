@@ -30,12 +30,15 @@ export interface SnowCanvases {
   front: HTMLCanvasElement;
 }
 
+/** Canvas pixels per CSS pixel: as sharp as the screen, up to a phone's 3. */
+const screenDensity = () => Math.min(window.devicePixelRatio || 1, 3);
+
 function resizeCanvas(
   canvas: HTMLCanvasElement,
   width: number,
   height: number,
 ): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = screenDensity();
   const w = Math.round(width * dpr);
   const h = Math.round(height * dpr);
   if (canvas.width !== w || canvas.height !== h) {
@@ -71,9 +74,19 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   if (!backCtx || !ledgeCtx || !frontCtx) return null;
   const { world, flakes, spills, snowballs, powder, remains, impact } = scene;
   const { ledge } = world;
-  let paints = makePaints(false);
+  let isDark = false;
+  let density = screenDensity();
+  let paints = makePaints(isDark, density);
+
+  /** The grain is made for one density, which changes with zoom and screen. */
+  const matchDensity = () => {
+    if (screenDensity() === density) return;
+    density = screenDensity();
+    paints = makePaints(isDark, density);
+  };
 
   const drawLedge = () => {
+    matchDensity();
     const canvas = canvases.ledge;
     if (!ledge.bank) {
       canvas.classList.add("hidden");
@@ -185,6 +198,7 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   };
 
   const drawFront = () => {
+    matchDensity();
     const dpr = resizeCanvas(canvases.front, world.width, world.height);
     frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     frontCtx.clearRect(0, 0, world.width, world.height);
@@ -226,7 +240,8 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     drawFront,
     drawLedge,
     setDark: (dark: boolean) => {
-      paints = makePaints(dark);
+      isDark = dark;
+      paints = makePaints(isDark, density);
     },
   };
 }
