@@ -126,6 +126,18 @@ function surfaceOf(heights: Float32Array, offsets?: Float32Array) {
   return line;
 }
 
+/** The most a step along the edge of the light covers, in px. */
+const LIT_STEP = 3;
+/** The grainy band along that edge, at its widest. */
+const WIDEST_DUST = 9;
+
+/** The height at any point along the line, also between two columns. */
+function heightBetween(line: Float32Array, column: number) {
+  const i = Math.floor(column);
+  const next = line[i + 1] ?? line[i];
+  return line[i] + (next - line[i]) * (column - i);
+}
+
 /**
  * The lit side of a hill. Its lower edge leaves the crest with a rounded nose,
  * sweeps back down through the snow, and runs out in the dip (or, on the first
@@ -140,16 +152,21 @@ function litSide(line: Float32Array, hill: Hill, isFirst: boolean) {
   for (let i = from; i <= crest; i++) lit.lineTo(i * CELL, -line[i] - 6);
   const breadth = (crest - from) * CELL;
   const nose = Math.min(breadth * 0.22, line[crest] * 0.75) * strength;
-  const steps = 28;
+  // Hills on the ground are many times wider than the ledge's: a fixed number
+  // of steps would show as corners there.
+  const steps = Math.max(28, Math.ceil(breadth / LIT_STEP));
   for (let n = 0; n <= steps; n++) {
     const t = n / steps;
-    const column = Math.round(crest - (crest - from) * t);
-    const x = column * CELL + nose * Math.sin(Math.PI * Math.min(1, t * 2.2));
+    const column = crest - (crest - from) * t;
+    // Swells out below the crest and eases back in, without a kink.
+    const swell = Math.PI * Math.min(1, t * 1.6);
+    const bulge = 0.77 * Math.sin(swell) * (1 + Math.cos(swell));
+    const x = column * CELL + nose * bulge;
     const eased = t ** 0.85;
     const depth = isFirst
       ? Math.min(1.2, eased * 1.75)
       : 0.74 * Math.sin(Math.PI * eased ** 0.8);
-    const y = -line[column] * (1 - depth * strength);
+    const y = -heightBetween(line, column) * (1 - depth * strength);
     lit.lineTo(x, y);
     if (n === 0) edge.moveTo(x, y);
     else edge.lineTo(x, y);
@@ -221,7 +238,7 @@ export function drawBank(
       if (!paints.dust) continue;
       ctx.strokeStyle = paints.dust;
       ctx.lineJoin = "round";
-      ctx.lineWidth = Math.min(16, 3 + heights[hill.crest] * 0.22);
+      ctx.lineWidth = Math.min(WIDEST_DUST, 3 + heights[hill.crest] * 0.22);
       ctx.stroke(edge);
     }
     speckle(0.12);
