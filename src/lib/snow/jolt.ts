@@ -35,6 +35,13 @@ export class Jolt {
     this.active = true;
   }
 
+  /** Moves a column out of place at once; it eases back from there. */
+  shift(column: number, offset: number) {
+    if (column < 0 || column >= this.offsets.length) return;
+    this.offsets[column] += offset;
+    this.active = true;
+  }
+
   step(dt: number) {
     if (!this.active) return;
     const { offsets, speeds, targets } = this;

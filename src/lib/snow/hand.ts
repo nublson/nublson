@@ -9,7 +9,7 @@ import {
   type Snowballs,
 } from "./snowballs";
 import { heft, throwShare } from "./weight";
-import { areaOf, clamp, type Wake, type World } from "./world";
+import { areaOf, clamp, isBuried, type Wake, type World } from "./world";
 
 /** A finger gets a 44px target on even the smallest ball. */
 const TOUCH_RADIUS = 22;
@@ -48,11 +48,8 @@ export function createHand(
   let liftTo = 0;
 
   const distanceTo = (ball: Ball, x: number, y: number) => {
-    const onLedge = ball.mode === "ledge";
-    return Math.hypot(
-      ball.x + (onLedge ? ledge.x : 0) - x,
-      ball.y + (onLedge ? ledge.y : 0) - y,
-    );
+    const at = snowballs.onScreen(ball);
+    return Math.hypot(at.x - x, at.y - y);
   };
 
   const ballAt = (x: number, y: number) =>
@@ -60,16 +57,22 @@ export function createHand(
 
   /**
    * Fingers are blunt: a near miss still grabs the closest ball, except over
-   * a link or below the ledge, where the tap was meant for the page.
+   * a link or below the ledge, where the tap was meant for the page. A ball on
+   * the ground stands in front of the page, so it needs a better aim.
    */
   const ballNearTouch = (x: number, y: number, target: EventTarget | null) => {
     const exact = ballAt(x, y);
-    if (exact || y > ledge.y + 4) return exact;
+    if (exact) return exact;
     if (target instanceof Element && target.closest("a, button, summary")) {
       return undefined;
     }
     return snowballs.balls
-      .filter((ball) => distanceTo(ball, x, y) < Math.max(TOUCH_RADIUS, ball.r + 6))
+      .filter((ball) => {
+        const onLedge = ball.place === "ledge";
+        if (onLedge && y > ledge.y + 4) return false;
+        const reach = Math.max(onLedge ? TOUCH_RADIUS : 0, ball.r + 6);
+        return distanceTo(ball, x, y) < reach;
+      })
       .sort((a, b) => distanceTo(a, x, y) - distanceTo(b, x, y))[0];
   };
 
@@ -109,7 +112,7 @@ export function createHand(
     y: number,
     touch: boolean,
   ) => {
-    if (!ledge.bank) return;
+    if (!ledge.bank || isBuried(world, x)) return;
     const from = fromX - ledge.x;
     const to = x - ledge.x;
     const depth = y - ledge.y;
@@ -147,7 +150,8 @@ export function createHand(
     // The nearest free ball that is ahead of the pointer, or was passed over.
     const ball = snowballs.balls.find(
       (b) =>
-        b.mode === "ledge" &&
+        b.mode === "resting" &&
+        b.place === "ledge" &&
         !b.below &&
         !snowballs.above(b) &&
         (b.x - from) * dir > -b.r * 0.5 &&

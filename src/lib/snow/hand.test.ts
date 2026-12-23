@@ -117,7 +117,7 @@ describe("createHand", () => {
     const { snowballs } = current;
     snowballs.add({ x: 300, r: 6 });
     send("pointerdown", 415, 292);
-    expect(snowballs.balls[0].mode).toBe("ledge");
+    expect(snowballs.balls[0].mode).toBe("resting");
     send("pointerdown", 415, 292, "touch");
     expect(snowballs.balls[0].mode).toBe("held");
   });
@@ -128,7 +128,7 @@ describe("createHand", () => {
     const link = document.body.appendChild(document.createElement("a"));
     const down = send("pointerdown", 415, 292, "touch", link);
     expect(down.defaultPrevented).toBe(false);
-    expect(snowballs.balls[0].mode).toBe("ledge");
+    expect(snowballs.balls[0].mode).toBe("resting");
   });
 
   it("blocks scrolling only for a touch on a ball, while asked to", () => {

@@ -82,15 +82,15 @@ describe("createSnowballs", () => {
     }
     expect(snowballs.balls).toHaveLength(3);
     drop(snowballs, 10);
-    for (let i = 0; i < 60 && snowballs.slumps.length === 0; i++) {
+    for (let i = 0; i < 60 && snowballs.heaps.length === 0; i++) {
       snowballs.step(STEP, STEP);
     }
     expect(snowballs.balls).toHaveLength(0);
-    expect(snowballs.slumps).toHaveLength(1);
+    expect(snowballs.heaps).toHaveLength(1);
     // Its scarf is left lying there, and the snow becomes a heap.
     expect(snowballs.scarf).not.toBeNull();
     run(snowballs, 3);
-    expect(snowballs.slumps).toHaveLength(0);
+    expect(snowballs.heaps).toHaveLength(0);
   });
 
   it("shatters a ball that lands too hard, into a mound", () => {
@@ -139,7 +139,7 @@ describe("createSnowballs", () => {
     drop(snowballs, 16);
     run(snowballs, 2);
     const kept = snowballs.resting();
-    snowballs.clearLedge();
+    snowballs.clear();
     expect(snowballs.balls).toHaveLength(0);
     snowballs.setOut(kept);
     expect(snowballs.resting()).toEqual(kept);

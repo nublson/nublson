@@ -1,6 +1,6 @@
 import { stir, type Gust } from "./gust";
 import type { Ball } from "./snowballs";
-import { clamp, overLedge, random, type World } from "./world";
+import { clamp, overLedge, random, shelfOf, type World } from "./world";
 
 export interface Flake {
   x: number;
@@ -50,6 +50,12 @@ export function createFlakes(world: World) {
    * The ledge is solid: snow from above lands on it, and the section under it
    * stays dry except for flakes the wind carries in from the sides.
    */
+  const isInside = (ball: Ball, flake: Flake) => {
+    const shelf = shelfOf(world, ball.place);
+    const dx = ball.x + shelf.x - flake.x;
+    return Math.hypot(dx, ball.y + shelf.y - flake.y) < ball.r;
+  };
+
   const stepFlake = (
     flake: Flake,
     wind: number,
@@ -79,9 +85,8 @@ export function createFlakes(world: World) {
     // It lands on a snowball that is in the way.
     const hit = balls.find(
       (ball) =>
-        ball.mode === "ledge" &&
-        Math.hypot(ball.x + ledge.x - flake.x, ball.y + ledge.y - flake.y) <
-          ball.r,
+        ball.mode === "resting" &&
+        isInside(ball, flake),
     );
     if (hit) {
       hit.cap = Math.min(1, hit.cap + 0.05);

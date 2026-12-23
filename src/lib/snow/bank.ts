@@ -14,6 +14,8 @@ export class SnowBank {
   private readonly full: Float32Array;
   /** 0 to 1 per column: how far it has grown from `base` to `full`. */
   private readonly grown: Float32Array;
+  /** Seconds per column before snow settles there again. */
+  private readonly bare: Float32Array;
 
   constructor(
     readonly width: number,
@@ -33,6 +35,7 @@ export class SnowBank {
     this.base = sample(restingHeight);
     this.full = sample(fullHeight);
     this.grown = new Float32Array(count).fill(grown);
+    this.bare = new Float32Array(count);
     this.heights = this.base.map((_, i) => this.restAt(i) * initial);
   }
 
@@ -116,6 +119,25 @@ export class SnowBank {
     }
   }
 
+  /** Takes snow off a column for good: it starts all over from nothing. */
+  take(column: number, amount: number) {
+    this.heights[column] = Math.max(0, this.heights[column] - amount);
+    this.grown[column] = 0;
+  }
+
+  /** Adds snow to a column, which keeps as much of it as it has room for. */
+  give(column: number, amount: number) {
+    const room = this.full[column] - this.base[column];
+    this.heights[column] += amount;
+    if (room <= 0) return;
+    this.grown[column] = Math.min(1, this.grown[column] + amount / room);
+  }
+
+  /** Lets no snow settle on a column for a while. */
+  keepBare(column: number, seconds: number) {
+    this.bare[column] = seconds;
+  }
+
   /** Presses a hollow into the snow and pushes what was there up around it. */
   dent(x: number, half: number, share: number) {
     let moved = 0;
@@ -149,7 +171,7 @@ export class SnowBank {
 
   /** Lets steep edges slump and moves every column towards its resting height. */
   step(dt: number, regrowSeconds: number, growSeconds = Infinity) {
-    const { heights, base, full, grown } = this;
+    const { heights, base, full, grown, bare } = this;
     const maxStep = MAX_SLOPE * CELL;
     for (let i = 0; i < heights.length - 1; i++) {
       const excess = Math.abs(heights[i] - heights[i + 1]) - maxStep;
@@ -160,6 +182,10 @@ export class SnowBank {
       heights[i + 1] += slide * down;
     }
     for (let i = 0; i < heights.length; i++) {
+      if (bare[i] > 0) {
+        bare[i] -= dt;
+        continue;
+      }
       grown[i] = Math.min(1, grown[i] + dt / growSeconds);
       const rest = this.restAt(i);
       if (heights[i] < rest) {

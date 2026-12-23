@@ -14,7 +14,7 @@ import type { createImpact } from "./impact";
 import type { Powder } from "./powder";
 import { SCARF_SECONDS, type Snowballs } from "./snowballs";
 import type { createSpills } from "./spills";
-import { clamp, LEDGE_ROOM, type World } from "./world";
+import { clamp, LEDGE_ROOM, type Place, type World } from "./world";
 
 /** Room either side of the ledge, for a ball at the edge, and below it. */
 const LEDGE_SIDE = 40;
@@ -72,7 +72,6 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   let paints = makePaints(false);
 
   const drawLedge = () => {
-    const { balls, scarf, slumps } = snowballs;
     const canvas = canvases.ledge;
     if (!ledge.bank) {
       canvas.classList.add("hidden");
@@ -91,40 +90,62 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     ledgeCtx.clearRect(0, 0, right - left, h);
     // Well off screen: nothing to paint.
     if (ledge.y < -220 || ledge.y - LEDGE_ROOM > world.height + 200) return;
+    ledgeCtx.save();
+    // Never below the ground: a phone shows the page behind its toolbar too.
+    ledgeCtx.beginPath();
+    ledgeCtx.rect(0, 0, right - left, world.height - ledge.y + LEDGE_ROOM);
+    ledgeCtx.clip();
     ledgeCtx.translate(ledge.x - left, LEDGE_ROOM);
     // Behind the bank, so the growing heap swallows the pieces.
-    for (const slump of slumps) {
-      slump.pieces.forEach((piece, i) =>
-        drawPiece(ledgeCtx, piece, slump.shapeOf(i), paints),
-      );
-    }
+    drawHeaps(ledgeCtx, "ledge");
     drawBank(ledgeCtx, ledge.bank, paints, 2, impact.ledge.offsets);
+    drawLostScarf(ledgeCtx, "ledge");
+    drawBalls(ledgeCtx, "ledge");
+    ledgeCtx.restore();
+  };
 
-    if (scarf) {
-      const fade = clamp(SCARF_SECONDS - scarf.age, 0, 1);
-      drawFallenScarf(ledgeCtx, scarf, fade, paints);
+  const drawHeaps = (ctx: CanvasRenderingContext2D, place: Place) => {
+    for (const heap of snowballs.heaps) {
+      if (heap.place !== place) continue;
+      ctx.save();
+      ctx.translate(0, -heap.base);
+      heap.slump.pieces.forEach((piece, i) =>
+        drawPiece(ctx, piece, heap.slump.shapeOf(i), paints),
+      );
+      ctx.restore();
     }
+  };
 
-    const onLedge = balls.filter((ball) => ball.mode === "ledge");
+  const drawLostScarf = (ctx: CanvasRenderingContext2D, place: Place) => {
+    const { scarf } = snowballs;
+    if (scarf?.place !== place) return;
+    const fade = clamp(SCARF_SECONDS - scarf.age, 0, 1);
+    drawFallenScarf(ctx, scarf, fade, paints);
+  };
+
+  const drawBalls = (ctx: CanvasRenderingContext2D, place: Place) => {
+    const balls = snowballs.balls.filter(
+      (ball) => ball.mode === "resting" && ball.place === place,
+    );
     // From the ground up, so a ball hides the snow it rests on.
-    onLedge.sort((a, b) => b.y - a.y);
-    const heads = onLedge.filter((ball) => ball.headFor > 0.25);
+    balls.sort((a, b) => b.y - a.y);
+    const heads = balls.filter((ball) => ball.headFor > 0.25);
     for (const head of heads) {
       const body = head.below;
       if (!body) continue;
       const { alarm, flail } = head;
-      drawArms(ledgeCtx, body, pop(head.headFor), alarm, flail, paints);
+      drawArms(ctx, body, pop(head.headFor), alarm, flail, paints);
     }
-    for (const ball of onLedge) {
-      drawBall(ledgeCtx, ball, paints);
-      drawCap(ledgeCtx, ball, ball.cap, paints);
+    for (const ball of balls) {
+      drawBall(ctx, ball, paints);
+      drawCap(ctx, ball, ball.cap, paints);
     }
     for (const head of heads) {
       const body = head.below;
       if (!body) continue;
       const tilt = head.lean.angle * 1.4;
-      drawScarf(ledgeCtx, head, body, tilt, pop(head.headFor), paints);
-      drawFace(ledgeCtx, head, tilt, pop(head.headFor), head.alarm, paints);
+      drawScarf(ctx, head, body, tilt, pop(head.headFor), paints);
+      drawFace(ctx, head, tilt, pop(head.headFor), head.alarm, paints);
     }
   };
 
@@ -165,10 +186,14 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     frontCtx.globalAlpha = 1;
     frontCtx.save();
     frontCtx.translate(0, world.height);
+    // In front of what stands on it, which is a little sunk in.
+    drawHeaps(frontCtx, "ground");
+    drawBalls(frontCtx, "ground");
     drawBank(frontCtx, world.ground, paints, 0, impact.ground.offsets);
+    drawLostScarf(frontCtx, "ground");
     frontCtx.restore();
     for (const ball of snowballs.balls) {
-      if (ball.mode !== "ledge") drawBall(frontCtx, ball, paints);
+      if (ball.mode !== "resting") drawBall(frontCtx, ball, paints);
     }
     frontCtx.fillStyle = paints.powder;
     for (const grain of powder.grains) {

@@ -18,6 +18,18 @@ export interface World {
   ledge: Ledge;
 }
 
+/** What snowballs can stand on. */
+export type Place = "ledge" | "ground";
+
+/** Where a place starts on the screen, and the snow on it. */
+export function shelfOf({ ledge, ground, height }: World, place: Place) {
+  return place === "ledge" ? ledge : { x: 0, y: height, bank: ground };
+}
+
+/** Whether the snow on the ground has closed over the ledge here. */
+export const isBuried = ({ ledge, ground, height }: World, x: number) =>
+  height - ledge.y <= ground.heightAt(x);
+
 /** Runs at full speed for a while: something is about to move. */
 export type Wake = (ms?: number) => void;
 

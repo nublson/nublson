@@ -133,7 +133,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
         keep();
         ledgeEl = null;
         ledge.bank = null;
-        snowballs.clearLedge();
+        snowballs.clear();
         dirty = true;
       }
       if (now < nextLedgeLookup) return;
@@ -166,7 +166,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
         Math.min(1, snowedFor / LEDGE_FULL_SECONDS),
       );
       impact.resetLedge();
-      snowballs.clearLedge();
+      snowballs.clear();
       dirty = true;
       ledge.width = rect.width;
       if (resting) {
@@ -218,7 +218,9 @@ export function startSnow(canvases: SnowCanvases): () => void {
     snowballs.step(dt, elapsed);
     const inView = ledge.y > -LEDGE_ROOM && ledge.y < world.height + LEDGE_ROOM;
     hand.listenForTouch(
-      snowballs.balls.some((ball) => ball.mode !== "ledge" || inView),
+      snowballs.balls.some(
+        ({ mode, place }) => inView || mode !== "resting" || place === "ground",
+      ),
     );
     powder.step(dt);
   };
@@ -244,7 +246,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
       now < groundUntil ||
       impact.ground.active ||
       powder.active ||
-      snowballs.balls.some((ball) => ball.mode !== "ledge");
+      (lively && snowballs.onGround) ||
+      snowballs.balls.some((ball) => ball.mode !== "resting");
     const rested = dirty || now - lastRepaint > IDLE_REPAINT_MS;
     if (rested) lastRepaint = now;
     if (lively || rested) painter.drawLedge();
