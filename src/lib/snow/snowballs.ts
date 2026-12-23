@@ -10,6 +10,7 @@ import {
 } from "./balance";
 import type { SnowBank } from "./bank";
 import type { Powder } from "./powder";
+import type { Remains } from "./remains";
 import type { RestingBall } from "./scene";
 import { breaking } from "./merge";
 import { Slump } from "./slump";
@@ -38,7 +39,6 @@ const TALLEST = 3;
 const SEATED = 0.82;
 /** Most snow (px² per px rolled) a ball picks up from a deep drift. */
 export const PICK_UP = 14;
-export const SCARF_SECONDS = 20;
 /** How long it snows on a ball that is left alone before it wears a full cap. */
 export const CAP_SECONDS = 50;
 /** A hard landing is felt this far along the ledge. */
@@ -75,17 +75,6 @@ export interface Ball {
   /** Tossed this high off the ledge, and how fast it is going up. */
   hop: number;
   hopSpeed: number;
-}
-
-/** What a snowman leaves behind. */
-export interface FallenScarf {
-  place: Place;
-  x: number;
-  y: number;
-  vy: number;
-  r: number;
-  tilt: number;
-  age: number;
 }
 
 /** Balls coming down in a heap. */
@@ -125,13 +114,13 @@ export type Snowballs = ReturnType<typeof createSnowballs>;
 export function createSnowballs(
   world: World,
   powder: Powder,
+  remains: Remains,
   wake: Wake,
   wakeGround: () => void,
 ) {
   const { ledge } = world;
   let balls: Ball[] = [];
   let heaps: Heap[] = [];
-  let scarf: FallenScarf | null = null;
 
   const above = (ball: Ball) => balls.find((other) => other.below === ball);
 
@@ -189,7 +178,20 @@ export function createSnowballs(
     wake();
   };
 
-  const toAir = (ball: Ball) => {
+  /** A snowman that comes apart loses all it wore. */
+  const undress = (head: Ball, force: number) => {
+    const { below: body, headFor } = head;
+    head.headFor = 0;
+    if (!body || headFor < 0.25) return;
+    remains.scatter(
+      { ...onScreen(head), r: head.r },
+      { ...onScreen(body), r: body.r },
+      force,
+    );
+  };
+
+  const toAir = (ball: Ball, force = 0.3) => {
+    undress(ball, force);
     if (ball.mode === "resting") {
       const shelf = shelfOf(world, ball.place);
       ball.x += shelf.x;
@@ -198,7 +200,6 @@ export function createSnowballs(
     ball.mode = "air";
     ball.below = null;
     ball.lean = upright();
-    ball.headFor = 0;
     ball.alarm = 0;
     ball.hop = 0;
     ball.hopSpeed = 0;
@@ -229,7 +230,13 @@ export function createSnowballs(
   };
 
   /** Breaks balls up, lowest first, into a heap where the lowest one stood. */
-  const crumble = (falling: Ball[], share: number, place: Place) => {
+  const crumble = (
+    falling: Ball[],
+    share: number,
+    place: Place,
+    force = 0.3,
+  ) => {
+    for (const ball of falling) undress(ball, force);
     let area = 0;
     for (const ball of falling) {
       area += areaOf(ball.r) * share;
@@ -249,23 +256,8 @@ export function createSnowballs(
     crumble([ball], 0.6, "ledge");
   };
 
-  /** A snowman that loses its head loses its scarf. */
-  const dropScarf = (head: Ball) => {
-    if (head.headFor < 0.25) return;
-    scarf = {
-      place: head.place,
-      x: head.x,
-      y: head.y + head.r * 0.8,
-      vy: -120,
-      r: head.r,
-      tilt: random(-0.2, 0.2),
-      age: 0,
-    };
-  };
-
   /** One ball too many: the whole snowman comes down in a heap. */
   const collapse = (top: Ball, extra: Ball) => {
-    dropScarf(top);
     const shelf = shelfOf(world, top.place);
     extra.x -= shelf.x;
     extra.y -= shelf.y;
@@ -347,10 +339,6 @@ export function createSnowballs(
     // Dressed until it has really gone, or nobody would see it panic.
     const falling = balanceOf(lean, ball.r, below.r) === "falling";
     const isHead = !upper && (!falling || ball.headFor > 0.25);
-    if (isHead && ball.headFor < 0.25 && ball.headFor + dt >= 0.25) {
-      // It picks up the scarf an earlier snowman left here.
-      scarf = null;
-    }
     let alarm = 0;
     if (isHead) {
       for (let b = ball; b.below; b = b.below) {
@@ -370,7 +358,6 @@ export function createSnowballs(
     if (Math.abs(lean.angle) < ROLLS_OFF_AT) return;
     const speed = lean.spin * ball.gap;
     const { angle } = lean;
-    dropScarf(ball);
     dropAbove(ball);
     toAir(ball);
     ball.vx = speed * Math.cos(angle) + Math.sign(angle) * 60;
@@ -562,9 +549,8 @@ export function createSnowballs(
       return;
     }
     const left = column.slice(broken.length);
-    if (left.length === 0) dropScarf(column[column.length - 1]);
     for (const ball of left) {
-      toAir(ball);
+      toAir(ball, force);
       ball.vx = random(-30, 30);
       ball.vy = -90 * force;
     }
@@ -572,15 +558,7 @@ export function createSnowballs(
       const { x, y } = onScreen(ball);
       powder.puff(x, y, 14, 0, 0.8 + 0.8 * force);
     }
-    crumble(broken, 0.7, "ground");
-  };
-
-  /** The ledge has gone down into the ground here, and left its scarf there. */
-  const scarfToGround = () => {
-    if (scarf?.place !== "ledge" || !isBuried(world, scarf.x + ledge.x)) return;
-    scarf.x += ledge.x;
-    scarf.y += ledge.y - world.height;
-    scarf.place = "ground";
+    crumble(broken, 0.7, "ground", force);
   };
 
   const grow = (ball: Ball, area: number) => {
@@ -625,27 +603,6 @@ export function createSnowballs(
     }
   };
 
-  const stepScarf = (dt: number) => {
-    if (!scarf) return;
-    const { bank } = shelfOf(world, scarf.place);
-    if (!bank) return;
-    scarf.age += dt;
-    if (scarf.age > SCARF_SECONDS || scarf.x < 0 || scarf.x > bank.width) {
-      scarf = null;
-      return;
-    }
-    // On thin snow it lies on the ledge itself, carrot and all.
-    const surface = Math.min(
-      -bank.heightAt(scarf.x) - scarf.r * 0.12,
-      -scarf.r * 0.62,
-    );
-    scarf.vy += 1100 * dt;
-    scarf.y += scarf.vy * dt;
-    if (scarf.y < surface) return;
-    scarf.y = surface;
-    scarf.vy = 0;
-  };
-
   const isBallMoving = (ball: Ball) => {
     if (ball.mode !== "resting" || ball.vx !== 0) return true;
     if (ball.hop > 0 || ball.hopSpeed !== 0) return true;
@@ -659,17 +616,11 @@ export function createSnowballs(
     );
   };
 
-  /** Rolled over by the pointer, the scarf is pushed along. */
-  const nudgeScarf = (from: number, to: number) => {
-    if (scarf?.place !== "ledge") return;
-    if (scarf.x <= Math.min(from, to) - 8) return;
-    if (scarf.x >= Math.max(from, to) + 8) return;
-    scarf.x = to + Math.sign(to - from) * 8;
-  };
-
   /** Takes a ball into the hand; whatever stood on it falls. */
   const pickUp = (ball: Ball) => {
     dropAbove(ball);
+    // A head that is lifted off gently is no accident: it leaves nothing.
+    ball.headFor = 0;
     toAir(ball);
     ball.mode = "held";
   };
@@ -677,7 +628,6 @@ export function createSnowballs(
   /** Takes everything away, for a ledge that is gone or laid out anew. */
   const clear = () => {
     heaps = [];
-    scarf = null;
     balls = balls.filter((ball) => ball.mode !== "resting");
   };
 
@@ -699,7 +649,6 @@ export function createSnowballs(
       if (slump.done) wakeGround();
     }
     heaps = heaps.filter(({ slump }) => !slump.done);
-    stepScarf(elapsed);
   };
 
   return {
@@ -712,18 +661,13 @@ export function createSnowballs(
     /** Something of theirs is on the ground. */
     get onGround() {
       return (
-        scarf?.place === "ground" ||
         heaps.some(({ place }) => place === "ground") ||
         balls.some((b) => b.mode === "resting" && b.place === "ground")
       );
     },
-    get scarf() {
-      return scarf;
-    },
     get moving() {
       return (
         heaps.length > 0 ||
-        (scarf !== null && scarf.vy !== 0) ||
         balls.some(isBallMoving)
       );
     },
@@ -734,11 +678,9 @@ export function createSnowballs(
     clear,
     grow,
     moveToGround,
-    nudgeScarf,
     onScreen,
     pickUp,
     resting: restingBalls,
-    scarfToGround,
     setOut,
     step,
     toss,

@@ -4,15 +4,16 @@ import {
   drawBank,
   drawCap,
   drawFace,
-  drawFallenScarf,
   drawPiece,
+  drawRemain,
   drawScarf,
   makePaints,
 } from "./draw";
 import type { createFlakes } from "./flakes";
 import type { createImpact } from "./impact";
 import type { Powder } from "./powder";
-import { SCARF_SECONDS, type Snowballs } from "./snowballs";
+import type { Remain, Remains } from "./remains";
+import type { Snowballs } from "./snowballs";
 import type { createSpills } from "./spills";
 import { clamp, LEDGE_ROOM, type Place, type World } from "./world";
 
@@ -58,6 +59,7 @@ interface Scene {
   spills: ReturnType<typeof createSpills>;
   snowballs: Snowballs;
   powder: Powder;
+  remains: Remains;
   impact: ReturnType<typeof createImpact>;
 }
 
@@ -67,7 +69,7 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
   const ledgeCtx = canvases.ledge.getContext("2d");
   const frontCtx = canvases.front.getContext("2d");
   if (!backCtx || !ledgeCtx || !frontCtx) return null;
-  const { world, flakes, spills, snowballs, powder, impact } = scene;
+  const { world, flakes, spills, snowballs, powder, remains, impact } = scene;
   const { ledge } = world;
   let paints = makePaints(false);
 
@@ -98,8 +100,14 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     ledgeCtx.translate(ledge.x - left, LEDGE_ROOM);
     // Behind the bank, so the growing heap swallows the pieces.
     drawHeaps(ledgeCtx, "ledge");
+    // Behind it too, so rising snow covers them from below.
+    ledgeCtx.save();
+    ledgeCtx.beginPath();
+    ledgeCtx.rect(-LEDGE_SIDE, -LEDGE_ROOM, right - left + LEDGE_SIDE, LEDGE_ROOM);
+    ledgeCtx.clip();
+    drawRemains(ledgeCtx, ({ place }) => place === "ledge");
+    ledgeCtx.restore();
     drawBank(ledgeCtx, ledge.bank, paints, 2, impact.ledge.offsets);
-    drawLostScarf(ledgeCtx, "ledge");
     drawBalls(ledgeCtx, "ledge");
     ledgeCtx.restore();
   };
@@ -116,11 +124,14 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     }
   };
 
-  const drawLostScarf = (ctx: CanvasRenderingContext2D, place: Place) => {
-    const { scarf } = snowballs;
-    if (scarf?.place !== place) return;
-    const fade = clamp(SCARF_SECONDS - scarf.age, 0, 1);
-    drawFallenScarf(ctx, scarf, fade, paints);
+  const drawRemains = (
+    ctx: CanvasRenderingContext2D,
+    isWanted: (piece: Remain) => boolean,
+  ) => {
+    for (const piece of remains.all) {
+      if (piece.mode !== "resting" || !isWanted(piece)) continue;
+      drawRemain(ctx, piece, piece.x, piece.y, paints);
+    }
   };
 
   const drawBalls = (ctx: CanvasRenderingContext2D, place: Place) => {
@@ -189,11 +200,16 @@ export function createPainter(canvases: SnowCanvases, scene: Scene) {
     // In front of what stands on it, which is a little sunk in.
     drawHeaps(frontCtx, "ground");
     drawBalls(frontCtx, "ground");
+    drawRemains(frontCtx, (p) => p.place === "ground" && p.sunk > 0);
     drawBank(frontCtx, world.ground, paints, 0, impact.ground.offsets);
-    drawLostScarf(frontCtx, "ground");
+    drawRemains(frontCtx, (p) => p.place === "ground" && p.sunk === 0);
     frontCtx.restore();
     for (const ball of snowballs.balls) {
       if (ball.mode !== "resting") drawBall(frontCtx, ball, paints);
+    }
+    for (const piece of remains.all) {
+      if (piece.mode === "resting") continue;
+      drawRemain(frontCtx, piece, piece.x, piece.y, paints);
     }
     frontCtx.fillStyle = paints.powder;
     for (const grain of powder.grains) {

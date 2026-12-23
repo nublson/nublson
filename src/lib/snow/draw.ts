@@ -1,3 +1,4 @@
+import type { Remain } from "./remains";
 import { CELL, type SnowBank } from "./bank";
 import { findHills, type Hill } from "./hills";
 import type { Piece, PieceShape } from "./slump";
@@ -26,6 +27,8 @@ export interface Paints {
   scarf: string;
   scarfShade: string;
   twig: string;
+  /** An eye that has fallen off: light enough to be seen off the snow. */
+  stone: string;
 }
 
 /** A tile of fine speckles that keeps large snow areas from looking flat. */
@@ -80,6 +83,7 @@ export function makePaints(dark: boolean): Paints {
         mist: makeMist("232, 232, 232"),
         crack: "#a8a8a8",
         twig: "#6b6460",
+        stone: "#5f6166",
       }
     : {
         ...shared,
@@ -93,6 +97,7 @@ export function makePaints(dark: boolean): Paints {
         mist: makeMist("188, 193, 201"),
         crack: "#b3b8bf",
         twig: "#7a716b",
+        stone: "#2a2a2a",
       };
 }
 
@@ -313,38 +318,55 @@ export function drawPiece(
   ctx.restore();
 }
 
-/** The scarf and carrot, left lying on the heap. */
-export function drawFallenScarf(
+/** Something a snowman wore, on its own, drawn around its middle. */
+export function drawRemain(
   ctx: Ctx,
-  scarf: Round & { tilt: number },
-  alpha: number,
+  { part, size, rot }: Pick<Remain, "part" | "size" | "rot">,
+  x: number,
+  y: number,
   paints: Paints,
 ) {
-  const { x, y, r, tilt } = scarf;
-  const thick = Math.max(3, r * 0.36);
   ctx.save();
-  ctx.globalAlpha = alpha;
   ctx.translate(x, y);
-  ctx.rotate(tilt * 0.5);
+  ctx.rotate(rot);
   ctx.lineCap = "round";
-  ctx.lineWidth = thick;
-  ctx.strokeStyle = paints.scarfShade;
-  ctx.beginPath();
-  ctx.moveTo(r * 0.2, 0);
-  ctx.quadraticCurveTo(r * 0.6, r * 0.05, r * 0.85, r * 0.4);
-  ctx.stroke();
-  ctx.strokeStyle = paints.scarf;
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.65, r * 0.2);
-  ctx.quadraticCurveTo(-r * 0.1, -r * 0.3, r * 0.45, r * 0.08);
-  ctx.stroke();
-  ctx.fillStyle = paints.carrot;
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.95, r * 0.1);
-  ctx.lineTo(-r * 1.6, r * 0.42);
-  ctx.lineTo(-r * 0.9, r * 0.4);
-  ctx.closePath();
-  ctx.fill();
+  if (part === "eye") {
+    ctx.fillStyle = paints.stone;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1.5, size * 0.12), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (part === "carrot") {
+    const long = Math.max(4, size * 0.36);
+    const thick = Math.max(1.5, size * 0.14);
+    ctx.fillStyle = paints.carrot;
+    ctx.beginPath();
+    ctx.moveTo(-long, 0);
+    ctx.lineTo(long * 0.8, -thick);
+    ctx.quadraticCurveTo(long * 1.15, 0, long * 0.8, thick);
+    ctx.closePath();
+    ctx.fill();
+  } else if (part === "arm") {
+    ctx.strokeStyle = paints.twig;
+    ctx.lineWidth = Math.max(1.2, size * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.5, size * 0.04);
+    ctx.lineTo(size * 0.5, -size * 0.04);
+    ctx.moveTo(size * 0.2, 0);
+    ctx.lineTo(size * 0.42, -size * 0.3);
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = Math.max(3, size * 0.36);
+    ctx.strokeStyle = paints.scarfShade;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.2, 0);
+    ctx.quadraticCurveTo(size * 0.5, -size * 0.05, size * 0.72, size * 0.12);
+    ctx.stroke();
+    ctx.strokeStyle = paints.scarf;
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.65, size * 0.1);
+    ctx.quadraticCurveTo(-size * 0.1, -size * 0.25, size * 0.4, size * 0.05);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

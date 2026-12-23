@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SnowBank } from "./bank";
 import { createHand } from "./hand";
 import { createPowder } from "./powder";
+import { createRemains } from "./remains";
 import { createSnowballs } from "./snowballs";
 import type { World } from "./world";
 
@@ -21,17 +22,19 @@ function setUp() {
     },
   };
   const powder = createPowder(world);
-  const snowballs = createSnowballs(world, powder, () => {}, () => {});
+  const remains = createRemains(world, () => {});
+  const snowballs = createSnowballs(world, powder, remains, () => {}, () => {});
   const onPlay = vi.fn();
   const hand = createHand(
     world,
     snowballs,
     powder,
+    remains,
     () => {},
     () => {},
     onPlay,
   );
-  return { world, snowballs, hand, onPlay };
+  return { world, remains, snowballs, hand, onPlay };
 }
 
 const send = (
@@ -120,6 +123,26 @@ describe("createHand", () => {
     expect(snowballs.balls[0].mode).toBe("resting");
     send("pointerdown", 415, 292, "touch");
     expect(snowballs.balls[0].mode).toBe("held");
+  });
+
+  it("carries a piece of a snowman, but leaves one over a link alone", () => {
+    const { remains, hand } = current;
+    remains.setOut([
+      { part: "carrot", place: "ledge", at: 0.5, size: 14, rot: 0, cover: 0 },
+    ]);
+    const [carrot] = remains.all;
+    const link = document.body.appendChild(document.createElement("a"));
+    expect(send("pointerdown", 402, 287, "mouse", link).defaultPrevented).toBe(
+      false,
+    );
+    expect(carrot.mode).toBe("resting");
+    send("pointerdown", 402, 287);
+    send("pointermove", 452, 187);
+    hand.step(1 / 60);
+    expect(carrot.mode).toBe("held");
+    expect(carrot.x).toBeCloseTo(450);
+    send("pointerup", 452, 187);
+    expect(carrot.mode).toBe("air");
   });
 
   it("leaves a tap on a link near a ball to the link", () => {

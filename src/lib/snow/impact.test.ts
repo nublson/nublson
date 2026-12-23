@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SnowBank } from "./bank";
 import { createImpact } from "./impact";
 import { createPowder } from "./powder";
+import { createRemains } from "./remains";
 import { createSnowballs } from "./snowballs";
 import type { World } from "./world";
 
@@ -23,12 +24,14 @@ function setUp() {
   };
   const powder = createPowder(world);
   const wake = vi.fn();
-  const snowballs = createSnowballs(world, powder, wake, wake);
-  const impact = createImpact(world, snowballs, powder, wake);
+  const remains = createRemains(world, () => {});
+  const snowballs = createSnowballs(world, powder, remains, wake, wake);
+  const impact = createImpact(world, snowballs, powder, remains, wake);
   const frame = (y = world.ledge.y) => {
     world.ledge.y = y;
     impact.step(FRAME, FRAME);
     snowballs.step(FRAME, FRAME);
+    remains.step(FRAME, FRAME);
   };
   frame();
   frame();
@@ -38,7 +41,7 @@ function setUp() {
     while (Math.abs(y - world.ledge.y) > Math.abs(by)) frame(world.ledge.y + by);
     frame(y);
   };
-  return { world, snowballs, frame, scroll };
+  return { world, remains, snowballs, frame, scroll };
 }
 
 const snowOn = (bank: SnowBank | null) =>
@@ -102,11 +105,15 @@ describe("createImpact", () => {
   });
 
   it("breaks the whole snowman when flung into the ground", () => {
-    const { snowballs, scroll } = setUp();
+    const { remains, snowballs, frame, scroll } = setUp();
     snowballs.add({ x: 100, r: 14 });
     const [body] = snowballs.balls;
-    snowballs.add({ x: 100, r: 9, y: -33, below: body, gap: 19 });
+    snowballs.add({ x: 100, r: 9, y: -33, below: body, gap: 19, headFor: 1 });
     scroll(620, 2400);
     expect(snowballs.balls).toHaveLength(0);
+    expect(remains.all).toHaveLength(6);
+    for (let i = 0; i < 90; i++) frame();
+    scroll(300, 200);
+    expect(remains.all.every(({ place }) => place === "ground")).toBe(true);
   });
 });

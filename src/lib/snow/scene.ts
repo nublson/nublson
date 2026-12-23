@@ -1,4 +1,5 @@
 import type { TextBox } from "./profiles";
+import { MOST_REMAINS, PARTS, type KeptRemain } from "./remains";
 
 /** A snowball at rest, in a form that fits any screen and can be stored. */
 export interface RestingBall {
@@ -50,7 +51,10 @@ export function starters(width: number, texts: TextBox[]): RestingBall[] {
   return [];
 }
 
-type Kept = Record<string, { savedAt: number; balls: RestingBall[] }>;
+type Kept = Record<
+  string,
+  { savedAt: number; balls: RestingBall[]; remains?: KeptRemain[] }
+>;
 
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -72,6 +76,20 @@ function isBall(value: unknown, index: number): value is RestingBall {
   );
 }
 
+function isRemain(value: unknown): value is KeptRemain {
+  if (typeof value !== "object" || value === null) return false;
+  const { part, place, at, size, rot, cover } = value as KeptRemain;
+  return (
+    PARTS.includes(part) &&
+    (place === "ledge" || place === "ground") &&
+    [at, size, rot, cover].every(isNumber) &&
+    at >= 0 &&
+    at <= 1 &&
+    size >= 4 &&
+    size <= 40
+  );
+}
+
 function read(now: number): Kept {
   try {
     const stored: unknown = JSON.parse(
@@ -85,7 +103,12 @@ function read(now: number): Kept {
           now - page.savedAt < KEEP_MS &&
           Array.isArray(page.balls) &&
           page.balls.length <= MOST_BALLS &&
-          page.balls.every(isBall),
+          page.balls.every(isBall) &&
+          // Not there in what was kept before snowmen left anything.
+          (page.remains === undefined ||
+            (Array.isArray(page.remains) &&
+              page.remains.length <= MOST_REMAINS &&
+              page.remains.every(isRemain))),
       ),
     );
   } catch {
@@ -94,10 +117,11 @@ function read(now: number): Kept {
   }
 }
 
-/** Keeps what stands on a page's ledge; an empty ledge is forgotten. */
+/** Keeps what visitors left on a page; a page with nothing is forgotten. */
 export function keepScene(
   page: string,
   balls: RestingBall[],
+  remains: KeptRemain[] = [],
   now = Date.now(),
 ) {
   const kept = Object.entries(read(now))
@@ -105,8 +129,11 @@ export function keepScene(
     .sort(([, a], [, b]) => b.savedAt - a.savedAt)
     .slice(0, MOST_PAGES - 1);
   // Balls come before what stands on them, so cutting the end is safe.
-  if (balls.length > 0) {
-    kept.push([page, { savedAt: now, balls: balls.slice(0, MOST_BALLS) }]);
+  if (balls.length > 0 || remains.length > 0) {
+    kept.push([
+      page,
+      { savedAt: now, balls: balls.slice(0, MOST_BALLS), remains },
+    ]);
   }
   try {
     window.localStorage.setItem(
@@ -122,6 +149,6 @@ export function keepScene(
 export function keptScene(page: string, now = Date.now()) {
   const kept = read(now);
   if (!Object.hasOwn(kept, page)) return null;
-  const { savedAt, balls } = kept[page];
-  return { balls, secondsAway: Math.max(0, (now - savedAt) / 1000) };
+  const { savedAt, balls, remains = [] } = kept[page];
+  return { balls, remains, secondsAway: Math.max(0, (now - savedAt) / 1000) };
 }

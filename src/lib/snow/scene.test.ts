@@ -33,20 +33,39 @@ describe("kept scenes", () => {
 
   it("brings back a snowman on its own page only", () => {
     const snowman = [ball(), ball({ r: 10, on: 0, angle: 0.1 })];
-    keepScene("/", snowman, 1000);
-    expect(keptScene("/", 6000)).toEqual({ balls: snowman, secondsAway: 5 });
+    keepScene("/", snowman, [], 1000);
+    expect(keptScene("/", 6000)).toEqual({
+      balls: snowman,
+      remains: [],
+      secondsAway: 5,
+    });
     expect(keptScene("/writings", 6000)).toBeNull();
   });
 
+  it("keeps what broken snowmen left, and drops it if it is damaged", () => {
+    const carrot = {
+      part: "carrot",
+      place: "ground",
+      at: 0.3,
+      size: 14,
+      rot: 0,
+      cover: 2,
+    } as const;
+    keepScene("/", [], [carrot], 0);
+    expect(keptScene("/", 0)?.remains).toEqual([carrot]);
+    keepScene("/", [], [{ ...carrot, size: 900 }], 0);
+    expect(keptScene("/", 0)).toBeNull();
+  });
+
   it("forgets an empty ledge, and last winter's", () => {
-    keepScene("/", [ball()], 0);
+    keepScene("/", [ball()], [], 0);
     expect(keptScene("/", 46 * DAY)).toBeNull();
-    keepScene("/", [], 1000);
+    keepScene("/", [], [], 1000);
     expect(keptScene("/", 1000)).toBeNull();
   });
 
   it("keeps only the latest few pages", () => {
-    for (let i = 0; i < 8; i++) keepScene(`/${i}`, [ball()], i);
+    for (let i = 0; i < 8; i++) keepScene(`/${i}`, [ball()], [], i);
     expect(keptScene("/2", 10)).toBeNull();
     expect(keptScene("/3", 10)).not.toBeNull();
     expect(keptScene("/7", 10)).not.toBeNull();

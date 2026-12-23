@@ -12,6 +12,7 @@ import {
   ledgeProfile,
   textsAbove,
 } from "./profiles";
+import { createRemains } from "./remains";
 import { keepScene, keptScene, starters } from "./scene";
 import { CAP_SECONDS, createSnowballs } from "./snowballs";
 import { createSpills } from "./spills";
@@ -89,19 +90,21 @@ export function startSnow(canvases: SnowCanvases): () => void {
   const powder = createPowder(world);
   const flakes = createFlakes(world);
   const spills = createSpills(world, wake);
-  const snowballs = createSnowballs(world, powder, wake, wakeGround);
-  const impact = createImpact(world, snowballs, powder, wakeGround);
+  const remains = createRemains(world, wakeGround);
+  const snowballs = createSnowballs(world, powder, remains, wake, wakeGround);
+  const impact = createImpact(world, snowballs, powder, remains, wakeGround);
   const painter = createPainter(canvases, {
     world,
     flakes,
     spills,
     snowballs,
     powder,
+    remains,
     impact,
   });
   if (!painter) return () => {};
   painter.setDark(dark);
-  const hand = createHand(world, snowballs, powder, wake, wakeGround, () => {
+  const hand = createHand(world, snowballs, powder, remains, wake, wakeGround, () => {
     played = true;
   });
 
@@ -134,6 +137,7 @@ export function startSnow(canvases: SnowCanvases): () => void {
         ledgeEl = null;
         ledge.bank = null;
         snowballs.clear();
+        remains.clear();
         dirty = true;
       }
       if (now < nextLedgeLookup) return;
@@ -166,22 +170,31 @@ export function startSnow(canvases: SnowCanvases): () => void {
         Math.min(1, snowedFor / LEDGE_FULL_SECONDS),
       );
       impact.resetLedge();
+      const lying = remains.kept();
       snowballs.clear();
+      remains.clear();
       dirty = true;
       ledge.width = rect.width;
       if (resting) {
         snowballs.setOut(resting);
+        remains.setOut(lying);
         return;
       }
       const kept = keptScene(ledgePage);
       // It has been snowing on them in the meantime.
-      if (kept) snowballs.setOut(kept.balls, kept.secondsAway / CAP_SECONDS);
+      remains.setOut(kept?.remains ?? []);
+      if (kept?.balls.length) {
+        snowballs.setOut(kept.balls, kept.secondsAway / CAP_SECONDS);
+      }
       else snowballs.setOut(starters(rect.width, texts));
     }
   };
 
   const keep = () => {
-    if (played && ledge.width > 0) keepScene(ledgePage, snowballs.resting());
+    // A snowman can also break by scrolling alone, and that is worth keeping.
+    if (!played && remains.all.length === 0) return;
+    if (ledge.width === 0) return;
+    keepScene(ledgePage, snowballs.resting(), remains.kept());
   };
 
   /** What is moving fast enough to stir the falling snow. */
@@ -201,7 +214,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
     powder.active ||
     impact.ground.active ||
     impact.ledge.active ||
-    snowballs.moving;
+    snowballs.moving ||
+    remains.moving;
 
   const update = (elapsed: number, now: number) => {
     // Flakes drift on through a slow frame; the physics takes small steps.
@@ -216,9 +230,12 @@ export function startSnow(canvases: SnowCanvases): () => void {
     flakes.step(now / 1000, findGusts(now), snowballs.balls, elapsed);
     hand.step(dt);
     snowballs.step(dt, elapsed);
+    remains.step(dt, elapsed);
     const inView = ledge.y > -LEDGE_ROOM && ledge.y < world.height + LEDGE_ROOM;
     hand.listenForTouch(
-      snowballs.balls.some(
+      remains.flying ||
+        remains.onGround ||
+        snowballs.balls.some(
         ({ mode, place }) => inView || mode !== "resting" || place === "ground",
       ),
     );
@@ -246,7 +263,8 @@ export function startSnow(canvases: SnowCanvases): () => void {
       now < groundUntil ||
       impact.ground.active ||
       powder.active ||
-      (lively && snowballs.onGround) ||
+      remains.flying ||
+      (lively && (snowballs.onGround || remains.onGround)) ||
       snowballs.balls.some((ball) => ball.mode !== "resting");
     const rested = dirty || now - lastRepaint > IDLE_REPAINT_MS;
     if (rested) lastRepaint = now;

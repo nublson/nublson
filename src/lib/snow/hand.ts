@@ -1,6 +1,7 @@
 import { PanSession, type PanInfo } from "motion";
 import { STIRS_FROM, type Gust } from "./gust";
 import type { Powder } from "./powder";
+import type { Remain, Remains } from "./remains";
 import {
   MIN_BALL,
   PACKING,
@@ -23,6 +24,7 @@ export function createHand(
   world: World,
   snowballs: Snowballs,
   powder: Powder,
+  remains: Remains,
   wake: Wake,
   wakeGround: () => void,
   /** Called when the visitor moves snow on the ledge. */
@@ -33,7 +35,7 @@ export function createHand(
   let pointer: { x: number; y: number; t: number } | null = null;
   let pointerVx = 0;
   let pointerVy = 0;
-  let held: Ball | null = null;
+  let held: Ball | Remain | null = null;
   let holding: PanSession | null = null;
   let grabX = 0;
   let grabY = 0;
@@ -55,25 +57,36 @@ export function createHand(
   const ballAt = (x: number, y: number) =>
     snowballs.balls.findLast((ball) => distanceTo(ball, x, y) < ball.r + 2);
 
+  const isControl = (target: EventTarget | null) =>
+    target instanceof Element && target.closest("a, button, summary") !== null;
+
+  /** Pieces are small, so over a link they leave the pointer to the link. */
+  const underMouse = (x: number, y: number, target: EventTarget | null) =>
+    ballAt(x, y) ??
+    (isControl(target) ? undefined : remains.pieceAt(x, y, false));
+
   /**
-   * Fingers are blunt: a near miss still grabs the closest ball, except over
+   * Fingers are blunt: a near miss still grabs the closest thing, except over
    * a link or below the ledge, where the tap was meant for the page. A ball on
    * the ground stands in front of the page, so it needs a better aim.
    */
-  const ballNearTouch = (x: number, y: number, target: EventTarget | null) => {
+  const nearTouch = (x: number, y: number, target: EventTarget | null) => {
     const exact = ballAt(x, y);
     if (exact) return exact;
-    if (target instanceof Element && target.closest("a, button, summary")) {
-      return undefined;
-    }
-    return snowballs.balls
+    if (isControl(target)) return undefined;
+    const piece = remains.pieceAt(x, y, true);
+    const [ball] = snowballs.balls
       .filter((ball) => {
         const onLedge = ball.place === "ledge";
         if (onLedge && y > ledge.y + 4) return false;
         const reach = Math.max(onLedge ? TOUCH_RADIUS : 0, ball.r + 6);
         return distanceTo(ball, x, y) < reach;
       })
-      .sort((a, b) => distanceTo(a, x, y) - distanceTo(b, x, y))[0];
+      .sort((a, b) => distanceTo(a, x, y) - distanceTo(b, x, y));
+    if (!piece || !ball) return piece ?? ball;
+    const at = remains.onScreen(piece);
+    const toPiece = Math.hypot(at.x - x, at.y - y);
+    return toPiece < distanceTo(ball, x, y) ? piece : ball;
   };
 
   const stopRolling = () => {
@@ -131,7 +144,7 @@ export function createHand(
       // A slow roll must not turn into a text selection.
       root.dataset.snowRolling = "";
     }
-    snowballs.nudgeScarf(from, to);
+    remains.nudge(from, to);
     if (dir !== packedDir) {
       packedDir = dir;
       packed = 0;
@@ -195,7 +208,7 @@ export function createHand(
     sweepGround(from.x, x, y, touch);
     pushLedge(from.x, x, y, touch);
     if (event.pointerType === "mouse") {
-      setCursor(ballAt(x, y) ? "grab" : null);
+      setCursor(underMouse(x, y, event.target) ? "grab" : null);
     }
   };
 
@@ -208,18 +221,21 @@ export function createHand(
     pointerVx = 0;
     pointerVy = 0;
     const touch = event.pointerType === "touch";
-    const ball = touch ? ballNearTouch(x, y, event.target) : ballAt(x, y);
-    if (!ball) return;
+    const found = touch
+      ? nearTouch(x, y, event.target)
+      : underMouse(x, y, event.target);
+    if (!found) return;
     wake();
     event.preventDefault();
     event.stopPropagation();
     onPlay();
-    snowballs.pickUp(ball);
-    held = ball;
-    grabX = ball.x - x;
-    grabY = ball.y - y;
+    if ("part" in found) remains.pickUp(found);
+    else snowballs.pickUp(found);
+    held = found;
+    grabX = found.x - x;
+    grabY = found.y - y;
     lift = 0;
-    liftTo = touch ? ball.r + 24 : 0;
+    liftTo = touch ? found.r + 24 : 0;
     swallowClick = true;
     setCursor("grabbing");
     // `immediate`, so that a press without any movement is also let go.
@@ -238,7 +254,7 @@ export function createHand(
     // Held still before letting go: the last movement is old news.
     const still = !pointer || performance.now() - pointer.t > 80;
     held.mode = "air";
-    const share = still ? 0 : throwShare(held.r);
+    const share = still ? 0 : "part" in held ? 1 : throwShare(held.r);
     held.vx = clamp(velocity.x, -1600, 1600) * share;
     held.vy = clamp(velocity.y, -1400, 1400) * share;
     held = null;
@@ -251,7 +267,7 @@ export function createHand(
   };
   const onTouchStart = (event: TouchEvent) => {
     const touch = event.touches[0];
-    if (held || ballNearTouch(touch.clientX, touch.clientY, event.target)) {
+    if (held || nearTouch(touch.clientX, touch.clientY, event.target)) {
       event.preventDefault();
     }
   };
@@ -289,7 +305,7 @@ export function createHand(
   /**
    * Only a listener that may block can stop a touch from scrolling, and it
    * makes the browser wait for us on every touch, so it's there only while
-   * there is a ball in view to pick up.
+   * there is something in view to pick up.
    */
   let touchAbort: AbortController | null = null;
   const listenForTouch = (needed: boolean) => {

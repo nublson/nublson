@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SnowBank } from "./bank";
 import { createPowder } from "./powder";
+import { createRemains } from "./remains";
 import { createSnowballs, type Snowballs } from "./snowballs";
 import type { World } from "./world";
 
@@ -20,8 +21,9 @@ function setUp() {
     },
   };
   const powder = createPowder(world);
-  const snowballs = createSnowballs(world, powder, () => {}, () => {});
-  return { world, powder, snowballs };
+  const remains = createRemains(world, () => {});
+  const snowballs = createSnowballs(world, powder, remains, () => {}, () => {});
+  return { world, powder, remains, snowballs };
 }
 
 const run = (snowballs: Snowballs, seconds: number) => {
@@ -75,7 +77,7 @@ describe("createSnowballs", () => {
   });
 
   it("brings the whole snowman down with one ball too many", () => {
-    const { snowballs } = setUp();
+    const { remains, snowballs } = setUp();
     for (const r of [28, 20, 13]) {
       drop(snowballs, r);
       run(snowballs, 1.5);
@@ -87,8 +89,8 @@ describe("createSnowballs", () => {
     }
     expect(snowballs.balls).toHaveLength(0);
     expect(snowballs.heaps).toHaveLength(1);
-    // Its scarf is left lying there, and the snow becomes a heap.
-    expect(snowballs.scarf).not.toBeNull();
+    // What it wore is left behind, and the snow becomes a heap.
+    expect(remains.all).toHaveLength(6);
     run(snowballs, 3);
     expect(snowballs.heaps).toHaveLength(0);
   });
@@ -105,16 +107,27 @@ describe("createSnowballs", () => {
   });
 
   it("drops what stood on a ball that is picked up", () => {
-    const { snowballs } = setUp();
+    const { remains, snowballs } = setUp();
     drop(snowballs, 26);
     run(snowballs, 1);
     drop(snowballs, 16);
     run(snowballs, 1);
     const [body, head] = snowballs.balls;
     snowballs.pickUp(body);
+    expect(remains.all).toHaveLength(6);
     expect(body.mode).toBe("held");
     expect(head.mode).toBe("air");
     expect(head.below).toBeNull();
+  });
+
+  it("leaves nothing behind when a head is lifted off gently", () => {
+    const { remains, snowballs } = setUp();
+    drop(snowballs, 26);
+    run(snowballs, 1);
+    drop(snowballs, 16);
+    run(snowballs, 1);
+    snowballs.pickUp(snowballs.balls[1]);
+    expect(remains.all).toHaveLength(0);
   });
 
   it("never topples a well-stacked snowman by tossing it", () => {

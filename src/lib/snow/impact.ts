@@ -2,6 +2,7 @@ import { CELL } from "./bank";
 import { Jolt, meeting } from "./jolt";
 import { bareFor, handedOver } from "./merge";
 import type { Powder } from "./powder";
+import type { Remains } from "./remains";
 import type { Snowballs } from "./snowballs";
 import { clamp, LEDGE_ROOM, random, type World } from "./world";
 
@@ -19,6 +20,7 @@ export function createImpact(
   world: World,
   snowballs: Snowballs,
   powder: Powder,
+  remains: Remains,
   wakeGround: () => void,
 ) {
   const { ledge } = world;
@@ -68,7 +70,7 @@ export function createImpact(
         snowballs.moveToGround(ball, force);
       }
     }
-    if (surfaced && after <= before) snowballs.scarfToGround();
+    if (surfaced && after <= before) remains.toGround(force);
 
     let met = false;
     let above = 0;
