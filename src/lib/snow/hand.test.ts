@@ -199,6 +199,18 @@ describe("createHand", () => {
     expect(root.dataset.snowRolling).toBe("");
   });
 
+  it("counts a deep drift on the ledge that the pointer has just cut into", () => {
+    const { world, snowballs } = current;
+    world.ledge.bank = new SnowBank(600, () => 50);
+    send("pointermove", 200, 255);
+    send("pointermove", 203, 255);
+    expect(world.ledge.bank.heightAt(103)).toBeLessThan(5);
+    // Too far from any new ball for that to be what counts.
+    for (const { r } of snowballs.balls) expect(r).toBeLessThan(8);
+    send("pointerdown", 203, 255);
+    expect(root.dataset.snowRolling).toBe("");
+  });
+
   it("leaves text selectable from a press anywhere else", () => {
     for (const [x, y] of [
       [200, 200],

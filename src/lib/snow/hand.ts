@@ -1,4 +1,5 @@
 import { PanSession, type PanInfo } from "motion";
+import type { SnowBank } from "./bank";
 import { STIRS_FROM, type Gust } from "./gust";
 import type { Powder } from "./powder";
 import type { Remain, Remains } from "./remains";
@@ -18,7 +19,7 @@ const TOUCH_RADIUS = 22;
 const TOUCH_STRAY = 48;
 /** A press this close to a ball was meant for it, not for the text behind. */
 const NEAR_MISS = 22;
-/** Beyond the hole that the pointer has just dug in the ground's snow. */
+/** Beyond the hole that the pointer has just dug in the snow. */
 const DUG = 40;
 
 type PanHandlers = ConstructorParameters<typeof PanSession>[1];
@@ -101,14 +102,15 @@ export function createHand(
   /** The snow is painted over the page, so a press on it lands on the text. */
   const isOnSnow = (x: number, y: number) => {
     // The pointer digs a hole on its way in, so the snow beside it counts too.
-    const { ground, height } = world;
-    const around = [x - DUG, x, x + DUG].map((at) => ground.heightAt(at));
-    if (y >= height - Math.max(12, ...around) - 3) return true;
+    const depthAround = (bank: SnowBank, at: number) =>
+      Math.max(...[at - DUG, at, at + DUG].map((spot) => bank.heightAt(spot)));
+    const groundTop = Math.max(12, depthAround(world.ground, x)) + 3;
+    if (y >= world.height - groundTop) return true;
     const near = (ball: Ball) => distanceTo(ball, x, y) < ball.r + NEAR_MISS;
     if (snowballs.balls.some(near) || remains.pieceAt(x, y, true)) return true;
     if (!ledge.bank || !overLedge(world, x)) return false;
-    const snowTop = ledge.bank.heightAt(x - ledge.x) + 5;
-    return y > ledge.y - Math.max(12, snowTop) && y < ledge.y + 9;
+    const snowTop = Math.max(12, depthAround(ledge.bank, x - ledge.x) + 5);
+    return y > ledge.y - snowTop && y < ledge.y + 9;
   };
 
   const setCursor = (cursor: "grab" | "grabbing" | null) => {
