@@ -238,6 +238,7 @@ export function drawBall(
   ctx: Ctx,
   ball: Round & { rot: number; seed: number },
   paints: Paints,
+  lumps = 0.035,
 ) {
   const { x, y, r, rot, seed } = ball;
   ctx.save();
@@ -248,7 +249,7 @@ export function drawBall(
   const points = 10;
   const at = (i: number) => {
     const n = ((i % points) + points) % points;
-    const lump = 1 + Math.sin(seed * 0.37 + n * 2.4) * 0.035;
+    const lump = 1 + Math.sin(seed * 0.37 + n * 2.4) * lumps;
     const angle = (n / points) * Math.PI * 2;
     return [Math.cos(angle) * r * lump, Math.sin(angle) * r * lump] as const;
   };

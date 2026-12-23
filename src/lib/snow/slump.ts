@@ -2,7 +2,9 @@
 const CRACK_SECONDS = 0.05;
 /** Each piece goes a moment after the one below it. */
 const STAGGER_SECONDS = 0.035;
+/** For a ball of this radius; bigger ones have further to fall. */
 const FALL_SECONDS = 0.2;
+const USUAL_RADIUS = 16;
 
 /** A snowball that is falling apart, measured like balls on the ledge. */
 export interface Piece {
@@ -30,6 +32,7 @@ export class Slump {
   private age = 0;
   private released = 0;
   private readonly seconds: number;
+  private readonly fallSeconds: number;
 
   constructor(
     /** Lowest first. */
@@ -37,8 +40,10 @@ export class Slump {
     /** Snow left in the heap, in px². */
     private readonly area: number,
   ) {
+    const biggest = Math.max(...pieces.map(({ r }) => r));
+    this.fallSeconds = FALL_SECONDS * Math.sqrt(biggest / USUAL_RADIUS);
     this.seconds =
-      CRACK_SECONDS + STAGGER_SECONDS * (pieces.length - 1) + FALL_SECONDS;
+      CRACK_SECONDS + STAGGER_SECONDS * (pieces.length - 1) + this.fallSeconds;
   }
 
   get done(): boolean {
@@ -69,7 +74,7 @@ export class Slump {
   shapeOf(index: number): PieceShape {
     const { x, y, r } = this.pieces[index];
     const start = CRACK_SECONDS + index * STAGGER_SECONDS;
-    const t = unit((this.age - start) / FALL_SECONDS);
+    const t = unit((this.age - start) / this.fallSeconds);
     // Falls like a weight, and only spreads once it is on its way down.
     const drop = t * t;
     const flat = smooth(unit((t - 0.35) / 0.65));
