@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SnowBank } from "./bank";
 import { createBursts, crumbleSeconds } from "./burst";
 import { createPowder } from "./powder";
@@ -50,6 +50,10 @@ const timeOf = (r: number, vy = 900) => {
 };
 
 describe("createBursts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("takes longer to break a big ball than a small one", () => {
     const small = timeOf(8);
     const big = timeOf(28);
@@ -103,6 +107,31 @@ describe("createBursts", () => {
         if (mode === "air") expect(y).toBeLessThan(300);
       }
     }
+  });
+
+  it("drops a chunk that slides off the end of the ledge", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const { bursts, world } = setUp();
+    // Right at the end, and fast enough to go over it.
+    bursts.intoSnow({ ...ball(24, 900, 500), x: 690 }, "ledge");
+    const before = snowOn(world.ground);
+    const slidOff = new Set<object>();
+    const lying = new Set<object>();
+    for (let i = 0; i < 600 && bursts.active; i++) {
+      bursts.step(STEP);
+      for (const chunk of bursts.chunks) {
+        if (chunk.mode === "air") {
+          if (lying.has(chunk)) slidOff.add(chunk);
+        } else if (chunk.place === "ledge") {
+          lying.add(chunk);
+          expect(chunk.x).toBeGreaterThanOrEqual(0);
+          expect(chunk.x).toBeLessThanOrEqual(600);
+        }
+      }
+    }
+    expect(slidOff.size).toBeGreaterThan(0);
+    expect(bursts.active).toBe(false);
+    expect(snowOn(world.ground)).toBeGreaterThan(before);
   });
 
   it("breaks up on the ground as well", () => {

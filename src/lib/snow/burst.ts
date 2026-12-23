@@ -252,6 +252,14 @@ export function createBursts(
     // The snow it gives closes over it.
     chunk.y += (after - before) * chunk.r * 1.6;
     bank?.heap(chunk.x, chunk.area * (after - before), Math.max(8, chunk.r * 2.2));
+    if (chunk.place !== "ledge" || !bank) return;
+    if (chunk.x >= 0 && chunk.x <= bank.width) return;
+    // Slid off the end: it falls, with the snow it has left.
+    chunk.mode = "air";
+    chunk.x += ledge.x;
+    chunk.y += ledge.y;
+    chunk.area *= 1 - after;
+    chunk.age = 0;
   };
 
   const step = (dt: number) => {
