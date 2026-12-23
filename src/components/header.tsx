@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { SnowToggle } from "./snow-toggle";
 import { ThemeToggle } from "./theme-toggle";
 
 export const Header = () => {
@@ -16,7 +17,10 @@ export const Header = () => {
         />
       </Link>
 
-      <ThemeToggle />
+      <div className="flex items-center gap-1">
+        <SnowToggle />
+        <ThemeToggle />
+      </div>
     </header>
   );
 };
