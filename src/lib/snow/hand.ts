@@ -1,4 +1,5 @@
 import { PanSession, type PanInfo } from "motion";
+import type { SnowBank } from "./bank";
 import { STIRS_FROM, type Gust } from "./gust";
 import type { Powder } from "./powder";
 import type { Remain, Remains } from "./remains";
@@ -10,12 +11,16 @@ import {
   type Snowballs,
 } from "./snowballs";
 import { heft, throwShare } from "./weight";
-import { areaOf, clamp, isBuried, type Wake, type World } from "./world";
+import { areaOf, clamp, isBuried, overLedge, type Wake, type World } from "./world";
 
 /** A finger gets a 44px target on even the smallest ball. */
 const TOUCH_RADIUS = 22;
 /** How far a finger may stray from the ledge once it is rolling snow. */
 const TOUCH_STRAY = 48;
+/** A press this close to a ball was meant for it, not for the text behind. */
+const NEAR_MISS = 22;
+/** Beyond the hole that the pointer has just dug in the snow. */
+const DUG = 40;
 
 type PanHandlers = ConstructorParameters<typeof PanSession>[1];
 
@@ -92,6 +97,20 @@ export function createHand(
   const stopRolling = () => {
     touchRolling = false;
     delete root.dataset.snowRolling;
+  };
+
+  /** The snow is painted over the page, so a press on it lands on the text. */
+  const isOnSnow = (x: number, y: number) => {
+    // The pointer digs a hole on its way in, so the snow beside it counts too.
+    const depthAround = (bank: SnowBank, at: number) =>
+      Math.max(...[at - DUG, at, at + DUG].map((spot) => bank.heightAt(spot)));
+    const groundTop = Math.max(12, depthAround(world.ground, x)) + 3;
+    if (y >= world.height - groundTop) return true;
+    const near = (ball: Ball) => distanceTo(ball, x, y) < ball.r + NEAR_MISS;
+    if (snowballs.balls.some(near) || remains.pieceAt(x, y, true)) return true;
+    if (!ledge.bank || !overLedge(world, x)) return false;
+    const snowTop = Math.max(12, depthAround(ledge.bank, x - ledge.x) + 5);
+    return y > ledge.y - snowTop && y < ledge.y + 9;
   };
 
   const setCursor = (cursor: "grab" | "grabbing" | null) => {
@@ -224,7 +243,12 @@ export function createHand(
     const found = touch
       ? nearTouch(x, y, event.target)
       : underMouse(x, y, event.target);
-    if (!found) return;
+    if (!found) {
+      // Rolling snow with the button held must not select the page. A finger
+      // only selects after a long press, so it waits until it is rolling.
+      if (!touch && isOnSnow(x, y)) root.dataset.snowRolling = "";
+      return;
+    }
     wake();
     event.preventDefault();
     event.stopPropagation();
