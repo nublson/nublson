@@ -426,3 +426,11 @@ details[open] > .older-posts {
       calc(100% - var(--fade-size, 3rem)) 100%;
   }
 }
+
+/* Holiday snow: the hand over a snowball, whatever sits underneath it. */
+html[data-snow-cursor="grab"] * {
+  cursor: grab !important;
+}
+html[data-snow-cursor="grabbing"] * {
+  cursor: grabbing !important;
+}

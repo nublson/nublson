@@ -88,7 +88,7 @@ export function PostList({
 
   if (!groupByYear) {
     return (
-      <div className="w-full border-y border-border">
+      <div data-snow-ledge className="w-full border-y border-border">
         <PostRows
           posts={posts}
           formatDate={(date) => formatPostDateCompact(date, currentYear)}
@@ -106,7 +106,7 @@ export function PostList({
   const olderCount = posts.length - limit;
 
   return (
-    <div className="w-full border-y border-border">
+    <div data-snow-ledge className="w-full border-y border-border">
       <YearGroups groups={shown} />
       {olderCount > 0 && (
         <details className="group/older border-t border-border">

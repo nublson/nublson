@@ -1,5 +1,6 @@
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { HolidaySnow } from "@/components/holiday-snow";
 import { JsonLd } from "@/components/json-ld";
 import { SkipLink } from "@/components/skip-link";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -105,6 +106,7 @@ export default function RootLayout({
               {children}
             </main>
             <Footer />
+            <HolidaySnow />
             <SpeedInsights />
             <Analytics />
             <WebmcpProvider />
