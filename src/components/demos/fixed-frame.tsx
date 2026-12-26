@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { useEffect, useRef, type PointerEvent } from "react";
 import { bouncyScroll } from "./bouncy-scroll";
 import { useDemoVersion } from "./demo-stage";
@@ -101,10 +102,10 @@ export function FixedFrame() {
           role="region"
           aria-label="Framed page"
           tabIndex={0}
-          className={
-            "relative min-h-0 flex-1 overflow-hidden bg-popover outline-ring select-none focus-visible:outline-2 focus-visible:-outline-offset-2" +
-            (auto ? "" : " cursor-grab touch-none active:cursor-grabbing")
-          }
+          className={cn(
+            "relative min-h-0 flex-1 overflow-hidden bg-popover outline-ring select-none focus-visible:outline-2 focus-visible:-outline-offset-2",
+            !auto && "cursor-grab touch-none active:cursor-grabbing",
+          )}
           onPointerDown={grab}
           onPointerMove={(event) => !auto && moveTo(event.clientY)}
           onLostPointerCapture={letGo}

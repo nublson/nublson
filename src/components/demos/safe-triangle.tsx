@@ -95,6 +95,13 @@ export function SafeTriangle() {
   const tip = useRef<Point | null>(null);
   const restTimer = useRef(0);
 
+  // Before has no triangle, even if the pointer hasn't moved since After.
+  const [drawnIn, setDrawnIn] = useState(version);
+  if (drawnIn !== version) {
+    setDrawnIn(version);
+    setTriangle(null);
+  }
+
   const boxes = (slot: string) => boxesIn(rootRef.current!, slot);
 
   const activate = (item: number | null) => {

@@ -153,6 +153,17 @@ describe("SafeTriangle", () => {
     expect(triangle()).toHaveAttribute("data-arrived");
   });
 
+  it("takes the triangle away when Before is picked with the pointer still", async () => {
+    showTo("mouse");
+    await after();
+    move(90, 48);
+    move(100, 50);
+    expect(triangle()).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(shown()).toBe("before");
+    expect(triangle()).toBeNull();
+  });
+
   it("after, draws the triangle from the pointer itself", async () => {
     showTo("mouse");
     await after();
@@ -266,6 +277,17 @@ describe("SafeTriangle", () => {
     expect(submenu("Projects")).toBeInTheDocument();
     await playFor(150);
     expect(at()).not.toBe(paused);
+  });
+
+  it("pauses and carries on from the keyboard", async () => {
+    showTo("touch");
+    scrollIntoView(true);
+    screen.getByRole("button", { name: "Pause demo" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(frame).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Play demo" })).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(frame).toBeDefined();
   });
 
   it("plays the version picked while it's paused", async () => {

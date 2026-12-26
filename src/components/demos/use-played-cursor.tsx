@@ -83,7 +83,7 @@ const PLAYS_ON = { touch: playsWhere("none"), mouse: playsWhere("hover") };
  * thing: touch ones, unless `playsOn` says otherwise. It has a cursor of its own
  * and flips the frame's Before/After switch after each run. It plays only while it
  * can be seen. Render `cursor` last in the root, and call `togglePause` when the
- * root is tapped.
+ * root is clicked: `cursor` holds a button that pauses from the keyboard that way.
  */
 export function usePlayedCursor(
   rootRef: RefObject<HTMLElement | null>,
@@ -224,38 +224,46 @@ export function usePlayedCursor(
     pressed,
     togglePause: () => setPausedIn(pausedIn ? null : version),
     cursor: auto && (
-      <span
-        ref={cursorRef}
-        data-slot="cursor"
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute top-0 left-0 transition-opacity duration-200 ease-(--ease-out)",
-          !cursorShown && "opacity-0",
-        )}
-      >
-        {fingertip ? (
-          <span
-            className={cn(
-              "absolute size-8 -translate-1/2 rounded-full border border-foreground/30 bg-foreground/20 transition-[scale,opacity] duration-150 ease-(--ease-out)",
-              !pressed && "scale-125 opacity-40",
-            )}
-          />
-        ) : hovering && HoverIcon ? (
-          <HoverIcon
-            className={cn(
-              "absolute size-5 max-w-none -translate-1/2 stroke-foreground drop-shadow-[0_0_1px_var(--background)] transition-[scale] duration-100 ease-(--ease-out)",
-              pressed && "scale-90",
-            )}
-          />
-        ) : (
-          <MousePointer2
-            className={cn(
-              "absolute -top-0.5 -left-0.5 size-4 max-w-none origin-top-left fill-foreground stroke-background transition-[scale] duration-100 ease-(--ease-out)",
-              pressed && "scale-90",
-            )}
-          />
-        )}
-      </span>
+      <>
+        {/* A tap's counterpart for the keyboard: its click reaches the root's. */}
+        <button
+          type="button"
+          aria-label={pausedIn ? "Play demo" : "Pause demo"}
+          className="pointer-events-none absolute inset-0 rounded-lg outline-ring focus-visible:outline-2"
+        />
+        <span
+          ref={cursorRef}
+          data-slot="cursor"
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute top-0 left-0 transition-opacity duration-200 ease-(--ease-out)",
+            !cursorShown && "opacity-0",
+          )}
+        >
+          {fingertip ? (
+            <span
+              className={cn(
+                "absolute size-8 -translate-1/2 rounded-full border border-foreground/30 bg-foreground/20 transition-[scale,opacity] duration-150 ease-(--ease-out)",
+                !pressed && "scale-125 opacity-40",
+              )}
+            />
+          ) : hovering && HoverIcon ? (
+            <HoverIcon
+              className={cn(
+                "absolute size-5 max-w-none -translate-1/2 stroke-foreground drop-shadow-[0_0_1px_var(--background)] transition-[scale] duration-100 ease-(--ease-out)",
+                pressed && "scale-90",
+              )}
+            />
+          ) : (
+            <MousePointer2
+              className={cn(
+                "absolute -top-0.5 -left-0.5 size-4 max-w-none origin-top-left fill-foreground stroke-background transition-[scale] duration-100 ease-(--ease-out)",
+                pressed && "scale-90",
+              )}
+            />
+          )}
+        </span>
+      </>
     ),
   };
 }
