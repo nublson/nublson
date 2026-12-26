@@ -251,7 +251,7 @@ describe("SafeTriangle", () => {
     showTo("touch");
     scrollIntoView(true);
     const at = () =>
-      document.querySelector<SVGElement>(".lucide-mouse-pointer-2")!.style
+      document.querySelector<SVGElement>("[data-slot=cursor]")!.style
         .transform;
     await playFor(2450); // cutting the corner
     const paused = at();

@@ -1,5 +1,6 @@
 import type { Demos } from "notionic";
 import type { DemoLayout } from "./demo-stage";
+import { DragSelection } from "./drag-selection";
 import { SafeTriangle } from "./safe-triangle";
 
 interface DemoEntry {
@@ -14,6 +15,7 @@ interface DemoEntry {
  */
 const registry: Record<string, DemoEntry> = {
   "safe-triangle": { component: SafeTriangle, layout: "switch" },
+  "drag-selection": { component: DragSelection, layout: "marked-switch" },
 };
 
 /** The registry's components, as notionic's `demos` takes them. */

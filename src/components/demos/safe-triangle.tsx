@@ -7,20 +7,19 @@ import {
   File,
   Folder,
   Inbox,
-  MousePointer2,
   Settings,
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useDemoVersion } from "./demo-stage";
 import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { useDemoVersion, useShowNextVersion, type DemoVersion } from "./demo-stage";
+  boxesIn,
+  pointIn,
+  usePlayedCursor,
+  type Hand,
+  type Point,
+} from "./use-played-cursor";
 
 interface Item {
   label: string;
@@ -44,17 +43,6 @@ const ITEMS: Item[] = [
 /** The item the self-playing cursor opens, and what it's after in there. */
 const PLAYED = { item: 1, subitem: 2 };
 
-/** Touch has no hover to try, so there the demo plays by itself. */
-const PLAYS_ITSELF =
-  "(hover: none) and (prefers-reduced-motion: no-preference)";
-
-const subscribePlaysItself = (onChange: () => void) => {
-  const query = window.matchMedia?.(PLAYS_ITSELF);
-  query?.addEventListener("change", onChange);
-  return () => query?.removeEventListener("change", onChange);
-};
-const playsItself = () => window.matchMedia?.(PLAYS_ITSELF).matches ?? false;
-
 /**
  * How far behind the pointer the checked triangle starts, so a shaky hand stays
  * in. The drawn one starts at the pointer.
@@ -63,25 +51,7 @@ const SLACK = 8;
 /** A pointer resting on another item this long meant that item, in ms. */
 const REST = 300;
 
-interface Point {
-  x: number;
-  y: number;
-}
-
 type Triangle = [Point, Point, Point];
-
-interface Box {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-/** The point `across` a box (0 to 1), halfway down it. */
-const pointIn = ({ left, right, top, bottom }: Box, across: number): Point => ({
-  x: left + (right - left) * across,
-  y: (top + bottom) / 2,
-});
 
 /** Whether `p` is inside the triangle: on the same side of all three edges. */
 export function inTriangle(p: Point, [a, b, c]: Triangle) {
@@ -119,44 +89,13 @@ export function SafeTriangle() {
   const [arrived, setArrived] = useState(false);
   const hatch = useId();
 
-  const showNextVersion = useShowNextVersion();
-  const auto = useSyncExternalStore(
-    subscribePlaysItself,
-    playsItself,
-    () => false,
-  );
-  const [pausedIn, setPausedIn] = useState<DemoVersion | null>(null);
-  // Picking the other version plays it.
-  if (pausedIn && pausedIn !== version) setPausedIn(null);
-  const [inView, setInView] = useState(false);
-  /** The self-playing cursor. It moves without React, so the menu isn't redrawn. */
-  const cursorRef = useRef<SVGSVGElement>(null);
-  const cursorAt = useRef<Point | null>(null);
-  const [cursorShown, setCursorShown] = useState(false);
-  const [pressed, setPressed] = useState(false);
-
   const rootRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<number | null>(null);
   /** The triangle's tip, while the pointer may be on its way to the submenu. */
   const tip = useRef<Point | null>(null);
   const restTimer = useRef(0);
-  /** What's playing now, called on each frame with the ms since the last. */
-  const step = useRef<((passed: number) => void) | null>(null);
 
-  /** Boxes of the elements in a slot, relative to the demo. */
-  const boxes = (slot: string): Box[] => {
-    const root = rootRef.current!;
-    const origin = root.getBoundingClientRect();
-    return [...root.querySelectorAll(`[data-slot=${slot}]`)].map((element) => {
-      const { left, right, top, bottom } = element.getBoundingClientRect();
-      return {
-        left: left - origin.left,
-        right: right - origin.left,
-        top: top - origin.top,
-        bottom: bottom - origin.top,
-      };
-    });
-  };
+  const boxes = (slot: string) => boxesIn(rootRef.current!, slot);
 
   const activate = (item: number | null) => {
     window.clearTimeout(restTimer.current);
@@ -224,132 +163,55 @@ export function SafeTriangle() {
   };
 
   /**
-   * Calls `onFrame` with how far through `ms` it is, 0 to 1. Everything played
-   * goes through here, so when the clock stops it all waits, mid-move.
-   */
-  const frames = (ms: number, onFrame?: (progress: number) => void) =>
-    new Promise<void>((resolve) => {
-      let elapsed = 0;
-      step.current = (passed) => {
-        elapsed += passed;
-        const progress = Math.min(elapsed / ms, 1);
-        onFrame?.(progress);
-        if (progress < 1) return;
-        step.current = null;
-        resolve();
-      };
-    });
-
-  const placeCursor = (p: Point) => {
-    cursorAt.current = p;
-    cursorRef.current!.style.transform = `translate(${p.x}px, ${p.y}px)`;
-  };
-
-  /**
-   * Moves the played cursor, easing in and out. In a straight line, or swinging
-   * up or down first, so it enters the menu right at the item it's heading for.
-   */
-  const glide = (to: Point, ms: number, swing = false) => {
-    const from = cursorAt.current!;
-    return frames(ms, (t) => {
-      const eased = t * t * (3 - 2 * t);
-      const across = swing ? eased ** 2 : eased;
-      const down = swing ? 1 - (1 - eased) ** 2 : eased;
-      const p = {
-        x: from.x + (to.x - from.x) * across,
-        y: from.y + (to.y - from.y) * down,
-      };
-      placeCursor(p);
-      moveTo(p, true);
-    });
-  };
-
-  /**
    * Goes for an item of a submenu in a straight line, over and over. Before, it
    * loses the submenu halfway and has to take the long way round.
    */
-  const play = async () => {
-    while (true) {
-      const { width, height } = rootRef.current!.getBoundingClientRect();
-      placeCursor(cursorAt.current ?? { x: width * 0.7, y: height * 0.6 });
-      setPressed(false);
-      activate(null);
-      await frames(250);
-      setCursorShown(true);
-      await frames(250);
+  const script = async ({ wait, glide, press }: Hand) => {
+    activate(null);
+    await wait(500);
 
-      await glide(pointIn(boxes("item")[PLAYED.item - 1], 0.6), 600, true);
-      await frames(250);
-      const start = pointIn(boxes("item")[PLAYED.item], 0.5);
-      await glide(start, 300);
-      await frames(700);
+    await glide(pointIn(boxes("item")[PLAYED.item - 1], 0.6), 600, true);
+    await wait(250);
+    const start = pointIn(boxes("item")[PLAYED.item], 0.5);
+    await glide(start, 300);
+    await wait(700);
 
-      const goal = pointIn(boxes("subitem")[PLAYED.subitem], 0.35);
-      if (version === "before") {
-        // Stops at the menu's edge, where the submenu is already gone.
-        const edge = boxes("menu")[0].right - 10;
-        const slope = (goal.y - start.y) / (goal.x - start.x);
-        await glide({ x: edge, y: start.y + (edge - start.x) * slope }, 450);
-        await frames(800);
-        await glide(pointIn(boxes("item")[PLAYED.item], 0.85), 350);
-        await frames(400);
-        await glide(pointIn(boxes("subitem")[0], 0.2), 350);
-        await glide(goal, 350);
-      } else {
-        await glide(goal, 800);
-      }
-
-      await frames(400);
-      setPressed(true);
-      await frames(150);
-      setPressed(false);
-      await frames(900);
-      activate(null);
-      await frames(350);
-      showNextVersion();
+    const goal = pointIn(boxes("subitem")[PLAYED.subitem], 0.35);
+    if (version === "before") {
+      // Stops at the menu's edge, where the submenu is already gone.
+      const edge = boxes("menu")[0].right - 10;
+      const slope = (goal.y - start.y) / (goal.x - start.x);
+      await glide({ x: edge, y: start.y + (edge - start.x) * slope }, 450);
+      await wait(800);
+      await glide(pointIn(boxes("item")[PLAYED.item], 0.85), 350);
+      await wait(400);
+      await glide(pointIn(boxes("subitem")[0], 0.2), 350);
+      await glide(goal, 350);
+    } else {
+      await glide(goal, 800);
     }
+
+    await wait(400);
+    press(true);
+    await wait(150);
+    press(false);
+    await wait(900);
+    activate(null);
+    await wait(350);
   };
+  const { auto, pressed, togglePause, cursor } = usePlayedCursor(rootRef, {
+    script,
+    onMove: (p) => moveTo(p, true),
+  });
 
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => setInView(entry.isIntersecting),
-      { threshold: 0.5 },
-    );
-    observer.observe(rootRef.current!);
-    return () => observer.disconnect();
-  }, []);
-
-  // A new version drops what was playing, so the clock starts it from the top.
-  useEffect(
-    () => () => {
-      step.current = null;
-      window.clearTimeout(restTimer.current);
-    },
-    [version],
-  );
-
-  // The clock runs only while the demo can be seen.
-  const startPlaying = useEffectEvent(play);
-  const running = auto && inView && !pausedIn;
-  useEffect(() => {
-    if (!running) return;
-    let last: number | undefined;
-    const tick = (now: number) => {
-      if (!step.current) startPlaying();
-      step.current?.(now - (last ?? now));
-      last = now;
-      frame = requestAnimationFrame(tick);
-    };
-    let frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [running]);
+  useEffect(() => () => window.clearTimeout(restTimer.current), [version]);
 
   return (
     <div
       ref={rootRef}
       className="relative h-[202px] w-full max-w-[400px]"
       // While it plays by itself, a tap anywhere pauses it, and another resumes.
-      onClick={auto ? () => setPausedIn(pausedIn ? null : version) : undefined}
+      onClick={auto ? togglePause : undefined}
       onPointerMove={(event) => {
         if (auto || event.pointerType === "touch") return;
         const origin = event.currentTarget.getBoundingClientRect();
@@ -472,17 +334,7 @@ export function SafeTriangle() {
         </svg>
       )}
 
-      {auto && (
-        <MousePointer2
-          ref={cursorRef}
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute -top-0.5 -left-0.5 size-4 origin-top-left fill-foreground stroke-background [transition:opacity_200ms_var(--ease-out),scale_100ms_var(--ease-out)]",
-            !cursorShown && "opacity-0",
-            pressed && "scale-90",
-          )}
-        />
-      )}
+      {cursor}
     </div>
   );
 }

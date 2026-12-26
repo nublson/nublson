@@ -72,6 +72,27 @@ describe("DemoStage, switch", () => {
   });
 });
 
+describe("DemoStage, marked switch", () => {
+  afterEach(cleanup);
+
+  it("trades the switch for one mark on phones, which flips the version", async () => {
+    const { container } = render(
+      <DemoStage layout="marked-switch"><Looping /></DemoStage>,
+    );
+    // jsdom applies no media queries, so this reads the classes that hide each.
+    expect(screen.getByRole("radiogroup").parentElement).toHaveClass("max-sm:hidden");
+    const toRight = screen.getByRole("button", { name: "Show the right version" });
+    expect(toRight.parentElement).toHaveClass("sm:hidden");
+    expect(container.querySelectorAll(".lucide-x")).toHaveLength(1);
+    expect(container.querySelector(".lucide-check")).toBeNull();
+
+    await userEvent.click(toRight);
+    expect(screen.getByRole("radio", { name: "After" })).toBeChecked();
+    expect(container.querySelector(".lucide-x")).toBeNull();
+    expect(container.querySelectorAll(".lucide-check")).toHaveLength(1);
+  });
+});
+
 describe("DemoStage, pair", () => {
   afterEach(cleanup);
 
@@ -83,7 +104,28 @@ describe("DemoStage, pair", () => {
     await userEvent.click(right.getByRole("button"));
     expect(wrong.getByRole("button")).toHaveTextContent("before 0");
     expect(right.getByRole("button")).toHaveTextContent("after 1");
-    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  /** jsdom applies no media queries, so this reads the class that hides one. */
+  const shownOnPhones = () =>
+    screen
+      .getAllByRole("group")
+      .filter((side) => !side.classList.contains("max-sm:hidden"))
+      .map((side) => side.getAttribute("aria-label"));
+
+  it("on phones, shows one at a time: wrong first, then the one picked", async () => {
+    render(<DemoStage layout="pair"><Probe /></DemoStage>);
+    expect(shownOnPhones()).toEqual(["Wrong"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show the right version" }));
+    expect(shownOnPhones()).toEqual(["Right"]);
+  });
+
+  it("on phones, lets a demo move on to the other version", async () => {
+    render(<DemoStage layout="pair"><Looping /></DemoStage>);
+    await userEvent.click(screen.getByRole("button", { name: "before" }));
+    expect(shownOnPhones()).toEqual(["Right"]);
+    await userEvent.click(screen.getByRole("button", { name: "after" }));
+    expect(shownOnPhones()).toEqual(["Wrong"]);
   });
 });
 

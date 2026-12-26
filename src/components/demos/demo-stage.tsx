@@ -23,8 +23,8 @@ const NextVersionContext = createContext(() => {});
 
 /**
  * Flips the frame to its other version, for a demo that plays by itself through
- * both. It does nothing in a layout that shows one version, so a demo can loop
- * the same way in all of them.
+ * both. It changes nothing where one version shows, or both do, so a demo can
+ * loop the same way in every layout.
  */
 export const useShowNextVersion = () => useContext(NextVersionContext);
 
@@ -33,11 +33,27 @@ const VERSIONS: { value: DemoVersion; label: string }[] = [
   { value: "after", label: "After" },
 ];
 
+/** The verdict on each version, as an icon in a circle. */
+const MARKS = {
+  before: {
+    name: "Wrong",
+    icon: <X />,
+    className: "bg-muted text-muted-foreground",
+  },
+  after: {
+    name: "Right",
+    icon: <Check />,
+    className: "bg-foreground text-background",
+  },
+};
+const SIDES = ["before", "after"] as const;
+
 /**
- * How a demo is shown: `switch` flips between before and after, `pair` puts
- * wrong beside right, and `plain` is for a demo with nothing to compare.
+ * How a demo is shown: `switch` flips between before and after, `marked-switch`
+ * shows only the wrong or right mark in its place on phones, `pair` puts wrong
+ * beside right, and `plain` is for a demo with nothing to compare.
  */
-export type DemoLayout = "switch" | "pair" | "plain";
+export type DemoLayout = "switch" | "marked-switch" | "pair" | "plain";
 
 /** The frame every layout sits in, over a canvas-like dot grid. */
 const FRAME =
@@ -49,7 +65,12 @@ interface StageProps {
   children: ReactNode;
 }
 
-const LAYOUTS = { switch: SwitchStage, pair: PairStage, plain: PlainStage };
+const LAYOUTS = {
+  switch: SwitchStage,
+  "marked-switch": MarkedSwitchStage,
+  pair: PairStage,
+  plain: PlainStage,
+};
 
 /**
  * The frame any article's demo plays in. A demo that compares reads which
@@ -82,18 +103,91 @@ function Stage({
   );
 }
 
+/** Which version a frame shows, and how a demo flips it. */
+function useVersion() {
+  const [version, setVersion] = useState<DemoVersion>("before");
+  const showNext = useCallback(
+    () => setVersion((shown) => (shown === "before" ? "after" : "before")),
+    [],
+  );
+  return { version, setVersion, showNext };
+}
+
+interface PickerProps {
+  version: DemoVersion;
+  onPick: (version: DemoVersion) => void;
+  className?: string;
+}
+
+/** Picks the version a frame shows, in words. */
+function VersionSwitch({ version, onPick, className }: PickerProps) {
+  const name = useId();
+  return (
+    <div className={cn("flex justify-center p-2", className)}>
+      {/* Native radios: Radix's select on a timer that a quick arrow key outruns. */}
+      <div
+        role="radiogroup"
+        aria-label="Demo version"
+        className="relative grid grid-cols-2 rounded-lg bg-muted p-0.5"
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-background shadow-xs transition-transform duration-200 ease-out dark:bg-input",
+            version === "after" && "translate-x-full",
+          )}
+        />
+        {VERSIONS.map(({ value, label }) => (
+          <label
+            key={value}
+            className="relative flex h-7 items-center justify-center rounded-md px-3.5 text-[13px] leading-5 font-medium text-muted-foreground outline-ring transition-colors duration-200 select-none hover:text-foreground has-checked:text-foreground has-focus-visible:outline-2"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={version === value}
+              onChange={() => onPick(value)}
+              autoComplete="off"
+              // Covers the label, and 44px tall to the touch without growing the bar.
+              className="absolute -top-2 left-0 h-11 w-full cursor-pointer appearance-none outline-none"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The mark of the version a frame shows on phones. A tap flips to the other. */
+function MarkButton({ version, onPick }: PickerProps) {
+  const other = version === "before" ? "after" : "before";
+  return (
+    <div className="flex h-12 items-center justify-center sm:hidden">
+      <button
+        type="button"
+        aria-label={`Show the ${MARKS[other].name.toLowerCase()} version`}
+        onClick={() => onPick(other)}
+        className="grid size-11 cursor-pointer place-items-center rounded-full outline-ring focus-visible:outline-2"
+      >
+        <Mark side={version} />
+      </button>
+    </div>
+  );
+}
+
 /**
  * The demo above its Before/After switch. It stays mounted when the version
  * changes, so a reader can compare both from the same state. It starts on
  * "before": the reader meets the problem first, then the detail that fixes it.
  */
-function SwitchStage({ height, children }: StageProps) {
-  const [version, setVersion] = useState<DemoVersion>("before");
-  const name = useId();
-  const showNext = useCallback(
-    () => setVersion((shown) => (shown === "before" ? "after" : "before")),
-    [],
-  );
+function SwitchStage({
+  height,
+  children,
+  marked = false,
+}: StageProps & { marked?: boolean }) {
+  const { version, setVersion, showNext } = useVersion();
 
   return (
     <div className={FRAME}>
@@ -102,69 +196,52 @@ function SwitchStage({ height, children }: StageProps) {
           {children}
         </Stage>
       </NextVersionContext>
-      <div className="flex justify-center p-2">
-        {/* Native radios: Radix's select on a timer that a quick arrow key outruns. */}
-        <div
-          role="radiogroup"
-          aria-label="Demo version"
-          className="relative grid grid-cols-2 rounded-lg bg-muted p-0.5"
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-background shadow-xs transition-transform duration-200 ease-out dark:bg-input",
-              version === "after" && "translate-x-full",
-            )}
-          />
-          {VERSIONS.map(({ value, label }) => (
-            <label
-              key={value}
-              className="relative flex h-7 items-center justify-center rounded-md px-3.5 text-[13px] leading-5 font-medium text-muted-foreground outline-ring transition-colors duration-200 select-none hover:text-foreground has-checked:text-foreground has-focus-visible:outline-2"
-            >
-              <input
-                type="radio"
-                name={name}
-                value={value}
-                checked={version === value}
-                onChange={() => setVersion(value)}
-                autoComplete="off"
-                // Covers the label, and 44px tall to the touch without growing the bar.
-                className="absolute -top-2 left-0 h-11 w-full cursor-pointer appearance-none outline-none"
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      </div>
+      <VersionSwitch
+        version={version}
+        onPick={setVersion}
+        className={cn(marked && "max-sm:hidden")}
+      />
+      {marked && <MarkButton version={version} onPick={setVersion} />}
     </div>
   );
+}
+
+/** The switch, with the mark of the version shown in its place on phones. */
+function MarkedSwitchStage(props: StageProps) {
+  return <SwitchStage {...props} marked />;
 }
 
 /**
  * Both versions of a demo at once, the wrong one ("before") beside the right
  * one ("after"), each marked by an icon. The demo renders twice with separate
- * state, so it must not use fixed ids. On phones the two stack, since half
- * the screen is too narrow to try most demos in.
+ * state, so it must not use fixed ids. Each half is about 270px wide, so a demo
+ * that needs more room fits `switch` better. On phones only one shows at a time,
+ * with its mark, which a tap flips; a demo that plays by itself goes from wrong to
+ * right, since the hidden one waits its turn.
  */
 function PairStage({ height, children }: StageProps) {
+  const { version, setVersion, showNext } = useVersion();
+
   return (
     <div className={cn(FRAME, "grid sm:grid-cols-2")}>
-      <div role="group" aria-label="Wrong" className="flex flex-col">
-        <Stage version="before" height={height}>
-          {children}
-        </Stage>
-        <Mark className="bg-muted text-muted-foreground">
-          <X />
-        </Mark>
-      </div>
-      <div role="group" aria-label="Right" className="flex flex-col">
-        <Stage version="after" height={height}>
-          {children}
-        </Stage>
-        <Mark className="bg-foreground text-background">
-          <Check />
-        </Mark>
-      </div>
+      <NextVersionContext value={showNext}>
+        {SIDES.map((side) => (
+          <div
+            key={side}
+            role="group"
+            aria-label={MARKS[side].name}
+            className={cn("flex flex-col", side !== version && "max-sm:hidden")}
+          >
+            <Stage version={side} height={height}>
+              {children}
+            </Stage>
+            <div className="mt-auto flex h-12 items-center justify-center max-sm:hidden">
+              <Mark side={side} />
+            </div>
+          </div>
+        ))}
+      </NextVersionContext>
+      <MarkButton version={version} onPick={setVersion} />
     </div>
   );
 }
@@ -178,27 +255,18 @@ function PlainStage(props: StageProps) {
   );
 }
 
-/** The verdict under a version, in a bar as tall as the Before/After switch's. */
-function Mark({
-  className,
-  children,
-}: {
-  className: string;
-  children: ReactNode;
-}) {
+/** A version's verdict. It says it without words, so its place has to name it. */
+function Mark({ side }: { side: DemoVersion }) {
+  const { icon, className } = MARKS[side];
   return (
-    <div
+    <span
       aria-hidden
-      className="mt-auto flex h-12 items-center justify-center"
+      className={cn(
+        "grid size-5 place-items-center rounded-full [&_svg]:size-3 [&_svg]:stroke-3",
+        className,
+      )}
     >
-      <span
-        className={cn(
-          "grid size-5 place-items-center rounded-full [&_svg]:size-3 [&_svg]:stroke-3",
-          className,
-        )}
-      >
-        {children}
-      </span>
-    </div>
+      {icon}
+    </span>
   );
 }
