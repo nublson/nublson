@@ -1,5 +1,6 @@
 import type { Demos } from "notionic";
 import type { DemoLayout } from "./demo-stage";
+import { SafeTriangle } from "./safe-triangle";
 
 interface DemoEntry {
   component: Demos[string];
@@ -11,7 +12,9 @@ interface DemoEntry {
  * `/demos/<name>` renders the demo there, with the embed's caption below it.
  * Any post can use any demo, more than once, so a demo must not use fixed ids.
  */
-const registry: Record<string, DemoEntry> = {};
+const registry: Record<string, DemoEntry> = {
+  "safe-triangle": { component: SafeTriangle, layout: "switch" },
+};
 
 /** The registry's components, as notionic's `demos` takes them. */
 export const demos: Demos = Object.fromEntries(
