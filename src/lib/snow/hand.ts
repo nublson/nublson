@@ -63,7 +63,7 @@ export function createHand(
     snowballs.balls.findLast((ball) => distanceTo(ball, x, y) < ball.r + 2);
 
   const isControl = (target: EventTarget | null) =>
-    target instanceof Element && target.closest("a, button, summary") !== null;
+    target instanceof Element && target.closest("a, button, input, summary, [role=separator]") !== null;
 
   /** Pieces are small, so over a link they leave the pointer to the link. */
   const underMouse = (x: number, y: number, target: EventTarget | null) =>
