@@ -64,22 +64,26 @@ export interface Hand {
   press: (down: boolean) => void;
 }
 
-/** Touch can't show what a mouse does, so there the demo plays by itself. */
-const PLAYS_ITSELF =
-  "(hover: none) and (prefers-reduced-motion: no-preference)";
-
-const subscribePlaysItself = (onChange: () => void) => {
-  const query = window.matchMedia?.(PLAYS_ITSELF);
-  query?.addEventListener("change", onChange);
-  return () => query?.removeEventListener("change", onChange);
+/** Whether the screen matches, for a demo that plays by itself there. */
+const playsWhere = (hover: "none" | "hover") => {
+  const media = `(hover: ${hover}) and (prefers-reduced-motion: no-preference)`;
+  return {
+    subscribe: (onChange: () => void) => {
+      const query = window.matchMedia?.(media);
+      query?.addEventListener("change", onChange);
+      return () => query?.removeEventListener("change", onChange);
+    },
+    matches: () => window.matchMedia?.(media).matches ?? false,
+  };
 };
-const playsItself = () => window.matchMedia?.(PLAYS_ITSELF).matches ?? false;
+const PLAYS_ON = { touch: playsWhere("none"), mouse: playsWhere("hover") };
 
 /**
- * Plays a demo's script over and over on touch screens, with a cursor of its
- * own, flipping the frame's Before/After switch after each run. It plays only
- * while it can be seen. Render `cursor` last in the root, and call `togglePause`
- * when the root is tapped.
+ * Plays a demo's script over and over on the screens that can't show the real
+ * thing: touch ones, unless `playsOn` says otherwise. It has a cursor of its own
+ * and flips the frame's Before/After switch after each run. It plays only while it
+ * can be seen. Render `cursor` last in the root, and call `togglePause` when the
+ * root is tapped.
  */
 export function usePlayedCursor(
   rootRef: RefObject<HTMLElement | null>,
@@ -87,18 +91,23 @@ export function usePlayedCursor(
     script,
     onMove,
     hoverIcon: HoverIcon,
+    fingertip = false,
+    playsOn = "touch",
   }: {
     script: (hand: Hand) => Promise<void>;
     onMove: (p: Point) => void;
     /** What the cursor turns into over its target, centered on its point. */
     hoverIcon?: LucideIcon;
+    /** Plays a finger instead of a mouse, faint while it isn't touching. */
+    fingertip?: boolean;
+    playsOn?: keyof typeof PLAYS_ON;
   },
 ) {
   const version = useDemoVersion();
   const showNextVersion = useShowNextVersion();
   const auto = useSyncExternalStore(
-    subscribePlaysItself,
-    playsItself,
+    PLAYS_ON[playsOn].subscribe,
+    PLAYS_ON[playsOn].matches,
     () => false,
   );
   const [pausedIn, setPausedIn] = useState<DemoVersion | null>(null);
@@ -224,7 +233,14 @@ export function usePlayedCursor(
           !cursorShown && "opacity-0",
         )}
       >
-        {hovering && HoverIcon ? (
+        {fingertip ? (
+          <span
+            className={cn(
+              "absolute size-8 -translate-1/2 rounded-full border border-foreground/30 bg-foreground/20 transition-[scale,opacity] duration-150 ease-(--ease-out)",
+              !pressed && "scale-125 opacity-40",
+            )}
+          />
+        ) : hovering && HoverIcon ? (
           <HoverIcon
             className={cn(
               "absolute size-5 max-w-none -translate-1/2 stroke-foreground drop-shadow-[0_0_1px_var(--background)] transition-[scale] duration-100 ease-(--ease-out)",

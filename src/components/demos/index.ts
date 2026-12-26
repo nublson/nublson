@@ -15,7 +15,7 @@ interface DemoEntry {
  */
 const registry: Record<string, DemoEntry> = {
   "safe-triangle": { component: SafeTriangle, layout: "switch" },
-  "drag-selection": { component: DragSelection, layout: "marked-switch" },
+  "drag-selection": { component: DragSelection, layout: "switch" },
 };
 
 /** The registry's components, as notionic's `demos` takes them. */

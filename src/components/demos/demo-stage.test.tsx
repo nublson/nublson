@@ -20,24 +20,35 @@ function Looping() {
   return <button onClick={useShowNextVersion()}>{version}</button>;
 }
 
+/** The demo's own button, not the mark that stands in for the switch on phones. */
+const DEMO = /^(before|after)/;
+const demo = () => screen.getByRole("button", { name: DEMO });
+
 describe("DemoStage, switch", () => {
   afterEach(cleanup);
 
   it("starts on before, and hands the demo the version picked", async () => {
     render(<DemoStage layout="switch"><Probe /></DemoStage>);
     expect(screen.getByRole("radio", { name: "Before" })).toBeChecked();
-    expect(screen.getByRole("button")).toHaveTextContent("before 0");
+    expect(demo()).toHaveTextContent("before 0");
 
     await userEvent.click(screen.getByRole("radio", { name: "After" }));
     expect(screen.getByRole("radio", { name: "After" })).toBeChecked();
-    expect(screen.getByRole("button")).toHaveTextContent("after 0");
+    expect(demo()).toHaveTextContent("after 0");
   });
 
   it("keeps the demo's state when the version changes", async () => {
     render(<DemoStage layout="switch"><Probe /></DemoStage>);
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(demo());
     await userEvent.click(screen.getByRole("radio", { name: "After" }));
-    expect(screen.getByRole("button")).toHaveTextContent("after 1");
+    expect(demo()).toHaveTextContent("after 1");
+  });
+
+  it("starts over when the version shown is picked again", async () => {
+    render(<DemoStage layout="switch"><Probe /></DemoStage>);
+    await userEvent.click(demo());
+    await userEvent.click(screen.getByRole("radio", { name: "Before" }));
+    expect(demo()).toHaveTextContent("before 0");
   });
 
   it("switches with the arrow keys", async () => {
@@ -45,16 +56,16 @@ describe("DemoStage, switch", () => {
     await userEvent.tab(); // the demo
     await userEvent.tab(); // the switch
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("button")).toHaveTextContent("after");
+    expect(demo()).toHaveTextContent("after");
     await userEvent.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("button")).toHaveTextContent("before");
+    expect(demo()).toHaveTextContent("before");
   });
 
   it("lets a demo flip it, back and forth", async () => {
     render(<DemoStage layout="switch"><Looping /></DemoStage>);
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(demo());
     expect(screen.getByRole("radio", { name: "After" })).toBeChecked();
-    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(demo());
     expect(screen.getByRole("radio", { name: "Before" })).toBeChecked();
   });
 
@@ -66,18 +77,14 @@ describe("DemoStage, switch", () => {
       </>,
     );
     await userEvent.click(screen.getAllByRole("radio", { name: "After" })[0]);
-    const [first, second] = screen.getAllByRole("button");
+    const [first, second] = screen.getAllByRole("button", { name: DEMO });
     expect(first).toHaveTextContent("after");
     expect(second).toHaveTextContent("before");
   });
-});
-
-describe("DemoStage, marked switch", () => {
-  afterEach(cleanup);
 
   it("trades the switch for one mark on phones, which flips the version", async () => {
     const { container } = render(
-      <DemoStage layout="marked-switch"><Looping /></DemoStage>,
+      <DemoStage layout="switch"><Looping /></DemoStage>,
     );
     // jsdom applies no media queries, so this reads the classes that hide each.
     expect(screen.getByRole("radiogroup").parentElement).toHaveClass("max-sm:hidden");

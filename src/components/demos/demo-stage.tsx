@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { Check, X } from "lucide-react";
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useId,
@@ -49,11 +50,11 @@ const MARKS = {
 const SIDES = ["before", "after"] as const;
 
 /**
- * How a demo is shown: `switch` flips between before and after, `marked-switch`
- * shows only the wrong or right mark in its place on phones, `pair` puts wrong
- * beside right, and `plain` is for a demo with nothing to compare.
+ * How a demo is shown: `switch` flips between before and after, `pair` puts
+ * wrong beside right, and `plain` is for a demo with nothing to compare. On
+ * phones, `switch` and `pair` both show one version at a time, over its mark.
  */
-export type DemoLayout = "switch" | "marked-switch" | "pair" | "plain";
+export type DemoLayout = "switch" | "pair" | "plain";
 
 /** The frame every layout sits in, over a canvas-like dot grid. */
 const FRAME =
@@ -65,12 +66,7 @@ interface StageProps {
   children: ReactNode;
 }
 
-const LAYOUTS = {
-  switch: SwitchStage,
-  "marked-switch": MarkedSwitchStage,
-  pair: PairStage,
-  plain: PlainStage,
-};
+const LAYOUTS = { switch: SwitchStage, pair: PairStage, plain: PlainStage };
 
 /**
  * The frame any article's demo plays in. A demo that compares reads which
@@ -120,7 +116,12 @@ interface PickerProps {
 }
 
 /** Picks the version a frame shows, in words. */
-function VersionSwitch({ version, onPick, className }: PickerProps) {
+function VersionSwitch({
+  version,
+  onPick,
+  onPickAgain,
+  className,
+}: PickerProps & { onPickAgain: () => void }) {
   const name = useId();
   return (
     <div className={cn("flex justify-center p-2", className)}>
@@ -148,6 +149,7 @@ function VersionSwitch({ version, onPick, className }: PickerProps) {
               value={value}
               checked={version === value}
               onChange={() => onPick(value)}
+              onClick={() => version === value && onPickAgain()}
               autoComplete="off"
               // Covers the label, and 44px tall to the touch without growing the bar.
               className="absolute -top-2 left-0 h-11 w-full cursor-pointer appearance-none outline-none"
@@ -181,34 +183,28 @@ function MarkButton({ version, onPick }: PickerProps) {
  * The demo above its Before/After switch. It stays mounted when the version
  * changes, so a reader can compare both from the same state. It starts on
  * "before": the reader meets the problem first, then the detail that fixes it.
+ * Picking the version already shown starts the demo over.
  */
-function SwitchStage({
-  height,
-  children,
-  marked = false,
-}: StageProps & { marked?: boolean }) {
+function SwitchStage({ height, children }: StageProps) {
   const { version, setVersion, showNext } = useVersion();
+  const [restarts, setRestarts] = useState(0);
 
   return (
     <div className={FRAME}>
       <NextVersionContext value={showNext}>
         <Stage version={version} height={height}>
-          {children}
+          <Fragment key={restarts}>{children}</Fragment>
         </Stage>
       </NextVersionContext>
       <VersionSwitch
         version={version}
         onPick={setVersion}
-        className={cn(marked && "max-sm:hidden")}
+        onPickAgain={() => setRestarts(restarts + 1)}
+        className="max-sm:hidden"
       />
-      {marked && <MarkButton version={version} onPick={setVersion} />}
+      <MarkButton version={version} onPick={setVersion} />
     </div>
   );
-}
-
-/** The switch, with the mark of the version shown in its place on phones. */
-function MarkedSwitchStage(props: StageProps) {
-  return <SwitchStage {...props} marked />;
 }
 
 /**
