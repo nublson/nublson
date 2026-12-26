@@ -2,12 +2,18 @@ import type { Demos } from "notionic";
 import type { DemoLayout } from "./demo-stage";
 import { DragSelection } from "./drag-selection";
 import { FixedFrame } from "./fixed-frame";
+import { InputZoom } from "./input-zoom";
 import { ModalJump } from "./modal-jump";
 import { SafeTriangle } from "./safe-triangle";
 
 interface DemoEntry {
   component: Demos[string];
   layout: DemoLayout;
+  /**
+   * What to tap, for a demo that doesn't play by itself on phones. There it takes
+   * the place of the embed's caption.
+   */
+  phoneHint?: string;
 }
 
 /**
@@ -20,6 +26,12 @@ const registry: Record<string, DemoEntry> = {
   "drag-selection": { component: DragSelection, layout: "switch" },
   "modal-jump": { component: ModalJump, layout: "switch" },
   "fixed-frame": { component: FixedFrame, layout: "switch" },
+  "input-zoom": {
+    component: InputZoom,
+    layout: "switch",
+    phoneHint:
+      "Tap the icon to toggle between 13px and 16px, then tap the field.",
+  },
 };
 
 /** The registry's components, as notionic's `demos` takes them. */
@@ -29,3 +41,5 @@ export const demos: Demos = Object.fromEntries(
 
 export const demoLayout = (name: string): DemoLayout =>
   registry[name]?.layout ?? "plain";
+
+export const demoPhoneHint = (name: string) => registry[name]?.phoneHint;
