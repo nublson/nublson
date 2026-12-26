@@ -1,0 +1,105 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { DemoStage, useDemoVersion, useShowNextVersion } from "./demo-stage";
+
+function Probe() {
+  const version = useDemoVersion();
+  const [count, setCount] = useState(0);
+  return (
+    <button onClick={() => setCount(count + 1)}>
+      {version} {count}
+    </button>
+  );
+}
+
+/** A demo that plays by itself, and is done with a version. */
+function Looping() {
+  const version = useDemoVersion();
+  return <button onClick={useShowNextVersion()}>{version}</button>;
+}
+
+describe("DemoStage, switch", () => {
+  afterEach(cleanup);
+
+  it("starts on before, and hands the demo the version picked", async () => {
+    render(<DemoStage layout="switch"><Probe /></DemoStage>);
+    expect(screen.getByRole("radio", { name: "Before" })).toBeChecked();
+    expect(screen.getByRole("button")).toHaveTextContent("before 0");
+
+    await userEvent.click(screen.getByRole("radio", { name: "After" }));
+    expect(screen.getByRole("radio", { name: "After" })).toBeChecked();
+    expect(screen.getByRole("button")).toHaveTextContent("after 0");
+  });
+
+  it("keeps the demo's state when the version changes", async () => {
+    render(<DemoStage layout="switch"><Probe /></DemoStage>);
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByRole("radio", { name: "After" }));
+    expect(screen.getByRole("button")).toHaveTextContent("after 1");
+  });
+
+  it("switches with the arrow keys", async () => {
+    render(<DemoStage layout="switch"><Probe /></DemoStage>);
+    await userEvent.tab(); // the demo
+    await userEvent.tab(); // the switch
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("button")).toHaveTextContent("after");
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("button")).toHaveTextContent("before");
+  });
+
+  it("lets a demo flip it, back and forth", async () => {
+    render(<DemoStage layout="switch"><Looping /></DemoStage>);
+    await userEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("radio", { name: "After" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("radio", { name: "Before" })).toBeChecked();
+  });
+
+  it("switches each demo on its own", async () => {
+    render(
+      <>
+        <DemoStage layout="switch"><Probe /></DemoStage>
+        <DemoStage layout="switch"><Probe /></DemoStage>
+      </>,
+    );
+    await userEvent.click(screen.getAllByRole("radio", { name: "After" })[0]);
+    const [first, second] = screen.getAllByRole("button");
+    expect(first).toHaveTextContent("after");
+    expect(second).toHaveTextContent("before");
+  });
+});
+
+describe("DemoStage, pair", () => {
+  afterEach(cleanup);
+
+  it("shows the wrong and the right version, each with its own state", async () => {
+    render(<DemoStage layout="pair"><Probe /></DemoStage>);
+    const wrong = within(screen.getByRole("group", { name: "Wrong" }));
+    const right = within(screen.getByRole("group", { name: "Right" }));
+
+    await userEvent.click(right.getByRole("button"));
+    expect(wrong.getByRole("button")).toHaveTextContent("before 0");
+    expect(right.getByRole("button")).toHaveTextContent("after 1");
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("DemoStage, plain", () => {
+  afterEach(cleanup);
+
+  it("stays on its version when a demo asks for the next", async () => {
+    render(<DemoStage layout="plain"><Looping /></DemoStage>);
+    await userEvent.click(screen.getByRole("button"));
+    expect(screen.getByRole("button")).toHaveTextContent("after");
+  });
+
+  it("shows one finished version, with nothing to compare", () => {
+    render(<DemoStage layout="plain"><Probe /></DemoStage>);
+    expect(screen.getByRole("button")).toHaveTextContent("after 0");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+});

@@ -1,4 +1,6 @@
+import { demos } from "@/components/demos";
 import { NotionCode } from "@/components/notion-code";
+import { NotionDemo } from "@/components/notion-demo";
 import {
   NotionEquation,
   NotionInlineEquation,
@@ -16,6 +18,7 @@ interface ContentSectionProps {
 
 const components = {
   code: withMermaid(NotionCode),
+  demo: NotionDemo,
   equation: NotionEquation,
   inline_equation: NotionInlineEquation,
   image: NotionImage,
@@ -51,6 +54,7 @@ export default function ContentSection({ blocks }: ContentSectionProps) {
       <NotionRenderer
         blocks={blocks}
         components={components}
+        demos={demos}
         embeds={EMBED_HOSTS}
         className={ARTICLE_CLASS}
       />
