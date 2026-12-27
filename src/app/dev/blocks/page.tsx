@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 /**
  * Development only: every Notion block type, rendered as an article renders
- * them, from the draft "Notion Blocks Playground" page in the content database.
+ * them, from the "Notion Blocks Playground" page in the Pages database.
  */
 export default async function DevBlocksPage() {
   const pageId = process.env.NOTION_PAGE_PLAYGROUND_ID;
