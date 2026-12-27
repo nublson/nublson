@@ -241,6 +241,14 @@ body {
     color: var(--foreground);
   }
 
+  /* Titles of link cards, file rows and page rows, and table headers. The
+     cards' descriptions and details set their own muted color. */
+  figure > a,
+  [data-page-row],
+  th {
+    color: var(--foreground);
+  }
+
   /* Mixed from the foreground, so it also shows inside callouts and tables. */
   :not(pre) > code {
     background-color: color-mix(in oklab, var(--foreground) 9%, transparent);
