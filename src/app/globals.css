@@ -230,6 +230,27 @@ body {
   @apply w-full flex flex-col items-start justify-start gap-14 max-md:gap-12;
 }
 
+/*
+ * Formatted text in an article. The body is muted, so bold, italic, inline code
+ * and quotes step up to the foreground, as links and headings do. Text given a
+ * color in Notion keeps it. Unlayered, to win over notionic's own utilities.
+ */
+.article-content {
+  :is(strong, em, code):not(pre *, [class*="text-(--notionic-"] *),
+  blockquote:not([class*="text-(--notionic-"]) {
+    color: var(--foreground);
+  }
+
+  /* Mixed from the foreground, so it also shows inside callouts and tables. */
+  :not(pre) > code {
+    background-color: color-mix(in oklab, var(--foreground) 9%, transparent);
+  }
+
+  blockquote {
+    border-color: color-mix(in oklab, currentColor 40%, transparent);
+  }
+}
+
 /* Entrance: top-level page blocks rise in, 60ms apart. CSS only, so it runs without JS. */
 @keyframes page-enter {
   from {

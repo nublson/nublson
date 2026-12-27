@@ -36,10 +36,11 @@ const EMBED_HOSTS = parseEmbedHosts(
  * for text and semibold headings, none smaller than the body. Notion's heading
  * levels render as the same HTML level; the page title is the h1, so sections
  * use heading 2. Captions and footnotes take `Typography`'s small size, a clear
- * step below the body. `!` because notionic's root classes aren't merged with these.
+ * step below the body. `article-content` (globals.css) colors formatted text.
+ * `!` because notionic's root classes aren't merged with these.
  */
 const ARTICLE_CLASS = [
-  "w-full gap-[18px]! text-[15px] leading-[26px]! text-muted-foreground!",
+  "article-content w-full gap-[18px]! text-[15px] leading-[26px]! text-muted-foreground!",
   "[&_:is(h1,h2,h3,h4)]:text-foreground [&_:is(h1,h2,h3,h4)]:font-semibold [&_:is(h1,h2,h3,h4)]:tracking-[-0.01em]",
   "[&_:is(h1,h2,h3,h4)]:text-[15px] [&_:is(h1,h2,h3,h4)]:leading-[26px]",
   "[&_:is(figcaption,[data-footnotes])]:text-[13px] [&_:is(figcaption,[data-footnotes])]:leading-5 [&_:is(figcaption,[data-footnotes])]:text-subtle-foreground",
