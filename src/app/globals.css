@@ -233,10 +233,11 @@ body {
 /*
  * Formatted text in an article. The body is muted, so bold, italic, inline code
  * and quotes step up to the foreground, as links and headings do. Text given a
- * color in Notion keeps it. Unlayered, to win over notionic's own utilities.
+ * color in Notion keeps it, and a finished to-do stays muted. Unlayered, to win
+ * over notionic's own utilities.
  */
 .article-content {
-  :is(strong, em, code):not(pre *, [class*="text-(--notionic-"] *),
+  :is(strong, em, code):not(pre *, .line-through *, [class*="text-(--notionic-"] *),
   blockquote:not([class*="text-(--notionic-"]) {
     color: var(--foreground);
   }
