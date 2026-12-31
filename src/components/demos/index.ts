@@ -3,6 +3,7 @@ import type { DemoLayout } from "./demo-stage";
 import { DragSelection } from "./drag-selection";
 import { FixedFrame } from "./fixed-frame";
 import { InputZoom } from "./input-zoom";
+import { LeaveANote } from "./leave-a-note";
 import { ModalJump } from "./modal-jump";
 import { SafeTriangle } from "./safe-triangle";
 
@@ -31,6 +32,12 @@ const registry: Record<string, DemoEntry> = {
     layout: "switch",
     phoneHint:
       "Tap the icon to toggle between 13px and 16px, then tap the field.",
+  },
+  "leave-a-note": {
+    component: LeaveANote,
+    layout: "plain",
+    phoneHint:
+      "Tap anything that looks off and say what you'd change. Your agent gets the rest.",
   },
 };
 
