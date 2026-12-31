@@ -220,6 +220,12 @@ Rules: headings are Ink, body is Reading gray, metadata is Whisper gray. Lower e
 
 * **Skeletons:** Muted-fill blocks with **8px radius**, a slow pulse, and the exact line boxes of the content they stand in for. They do not animate in; the real content fades in over 200ms when it replaces them.
 
+* **Article demos:** The small interactive pieces inside posts, in a dotted-canvas frame.
+  - **Readers do the thing themselves, starting with one click.** A demo is there so they feel "how easy it is", not so they read about it.
+  - **One idea, then stop.** Leave out the steps that come after it, because they hide the idea.
+  - **Feedback opens where the reader clicked and unfolds from there**, not in a separate panel, so the result stays next to what they pointed at. `leave-a-note` is the reference: a bubble at the click, and a card that unfolds from it.
+  - **Blue and a shadow are fine inside a demo, never in the site around it.** Blue, from Tailwind's `blue` scale, marks what the reader is pointing at or what is being measured. A shadow lifts a piece that floats over the demo.
+
 ## 5. Layout Principles
 
 - **One narrow column.** Everything, header and footer included, sits in a centered column capped at **672px** with **16px side gutters**. There is no sidebar and no multi-column grid; project lists and post lists are single-column stacks inside it.
@@ -238,7 +244,7 @@ Rules: headings are Ink, body is Reading gray, metadata is Whisper gray. Lower e
 
 ### Do
 
-- Keep the palette gray. Introduce color only through content (cover images, favicons, emoji).
+- Keep the palette gray. Introduce color only through content (cover images, favicons, emoji, article demos).
 - Reserve Error red for real errors and irreversible actions.
 - Use Whisper gray for anything secondary, and let hover bring it up to Ink.
 - Draw separation with a hairline or a fill step, never a shadow.
@@ -246,8 +252,8 @@ Rules: headings are Ink, body is Reading gray, metadata is Whisper gray. Lower e
 
 ### Don't
 
-- Add an accent color, a gradient, or a saturated call to action.
-- Use shadows beyond the hover card, or any glass or blur surface.
+- Add an accent color, a gradient, or a saturated call to action. The blue in article demos stays inside their frame.
+- Use shadows beyond the hover card and pieces floating inside an article demo, or any glass or blur surface.
 - Widen the column, center text, or break content into a grid.
 - Set body text below 13px, or any title above 28px.
 - Mix in another typeface; Newsreader for titles, Inter for the rest, Geist Mono for code.
