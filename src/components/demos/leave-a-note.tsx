@@ -236,8 +236,13 @@ export function LeaveANote() {
         onClick={(event) => event.target === event.currentTarget && close()}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || !open) return;
-          if (writing) remove(open);
-          else close();
+          if (writing) return remove(open);
+          // Closing turns off "Remove", so the focus can't stay on it.
+          (event.target as HTMLElement)
+            .closest("[data-slot=note]")
+            ?.querySelector("button")
+            ?.focus({ preventScroll: true });
+          close();
         }}
       >
         <PartBox

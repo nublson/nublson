@@ -92,6 +92,15 @@ describe("LeaveANote", () => {
     expect(part("Badge")).toHaveFocus();
   });
 
+  it("moves the focus to the words when Escape closes what holds it", async () => {
+    show();
+    await write("Badge", "Center this{Enter}{Tab}");
+    expect(words("Remove")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(words("Center this")).toHaveAttribute("aria-expanded", "false");
+    expect(words("Center this")).toHaveFocus();
+  });
+
   it("drops a note being written with Escape", async () => {
     show();
     await write("Badge", "Cen{Escape}");
