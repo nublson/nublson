@@ -96,7 +96,7 @@ const BLUE = "bg-blue-600 text-white dark:bg-blue-400 dark:text-[#0b1220]";
 const BUBBLE =
   "rounded-[14px] rounded-tl-[3px] px-3 py-1 text-[13px] leading-5 font-medium";
 const PRESS =
-  "transition-[scale] duration-150 ease-(--ease-out) active:scale-[0.97]";
+  "transition-[scale] duration-150 ease-(--ease-out) active:scale-[0.97] motion-reduce:active:scale-none";
 /** What a note keeps from the edges of the frame, and its bubble from the rest. */
 const EDGE = 8;
 const GAP = 4;
@@ -437,11 +437,10 @@ function NoteBubble({
     const box = partIn(frame, part).getBoundingClientRect();
     const place = (at: number, size: number, max: number) =>
       `${clamp(at, EDGE, max - EDGE - size)}px`;
-    bubble.style.left = place(
-      box.left - from.left + spot.x * box.width,
-      bubble.offsetWidth,
-      frame.clientWidth,
-    );
+    const picked = box.left - from.left + spot.x * box.width;
+    bubble.style.left = place(picked, bubble.offsetWidth, frame.clientWidth);
+    // It grows out of the point that was picked, also when the edge moves it.
+    bubble.style.transformOrigin = `${picked - bubble.offsetLeft}px 0`;
     const short = box.height < SHORT;
     bubble.style.top = place(
       box.top - from.top + (short ? box.height + GAP : spot.y * box.height),
@@ -478,7 +477,7 @@ function NoteBubble({
       ref={ref}
       data-slot="note"
       className={cn(
-        "absolute origin-top-left transition-[scale,opacity] duration-200 ease-(--ease-out) starting:scale-90 starting:opacity-0",
+        "absolute transition-[scale,opacity] duration-200 ease-(--ease-out) starting:scale-90 starting:opacity-0",
         open ? "z-20" : "focus-within:z-10 hover:z-10",
       )}
     >

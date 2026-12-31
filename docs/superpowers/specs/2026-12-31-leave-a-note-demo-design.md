@@ -1,6 +1,6 @@
 # Leave a note: the demo for "Agents Out of Context"
 
-Status: waiting for approval. The approved look is the throwaway prototype of 2026-12-31. None of its code is kept.
+Status: approved. On 2026-12-31 three versions were tried (a panel, a note that unfolds, a chat bubble) and the bubble mixed with the unfolding note was picked. None of the prototype code is kept.
 
 ## Intent
 
@@ -37,25 +37,21 @@ The post says agents fix frontend well once they know what you're looking at. Th
 
 **Pointing.** Hovering or focusing a part outlines it in blue and names its component. A click, a tap, Enter or Space opens the note. Clicking is always on, without Hone's V and C.
 
-**The note.** A field asking "What's off?" and a send button that is off while the field is empty. Enter sends. Escape, or a click elsewhere, closes it. With a mouse the field takes focus, without scrolling the page. On touch screens only, two ready-made answers sit under the field, so a note takes two taps and no keyboard.
+**The note.** A blue bubble opens where the reader clicked, asking "What's off?". Enter sends, and an empty note doesn't. Escape drops it. Pointing somewhere else keeps the words already typed. With a mouse the field takes focus, without scrolling the page. On touch screens only, two ready-made answers sit by the bubble, so a note takes two taps and no keyboard.
 
-**After sending.** A numbered pin stays on the part. A second note on the same part replaces the first. Clicking a pin shows its note again.
+**After sending.** The bubble keeps the words, and a small card unfolds from it: "Your agent also gets", then the component, file and line, and two styles. The styles are read from the real element, so they are true. Closed, the bubble stays on its part, cut to one line. The part or the bubble opens it again, and "Remove" takes it away. Each part has one note.
 
-**What your agent gets.** A panel under the card, inside the frame. It starts with "Waiting for a note." and fills in line by line: note, component, file and line, and two styles. The styles are read from the real element, so they are true. Its height is fixed, so the article never moves. "Clear" starts over.
+**Placing.** The card opens under the bubble, or above it when there's no room, always inside the frame and never wider than it. Small parts stay in sight: their bubble sits just under them. The frame's height never changes, so the article never moves.
 
-**Accessibility.** Every part is reachable by keyboard and has a name. Closing or sending returns focus to the part. The panel is announced to screen readers. Reduced motion turns the animations off.
+**Accessibility.** Every part is reachable by keyboard and has a name. Sending moves the focus to the words, which are described by what the agent gets. Dropping or removing a note gives it back to the part. Reduced motion turns the animations off.
 
 ## Caption
 
-"Click anything that looks off and say what you'd change. A few words are enough." On phones: "Tap anything that looks off and say what you'd change."
+"Click anything that looks off and say what you'd change. Your agent gets the rest." On phones: "Tap anything" instead of "Click anything".
 
 ## Done when
 
-- `leave-a-note.test.tsx` covers sending, an empty note, replacing a note, reopening from a pin, Clear, Escape, and two copies on one page.
+- `leave-a-note.test.tsx` covers sending, an empty note, kept words, reopening, Remove, Escape, the keyboard alone, long notes on a narrow frame, and two copies on one page.
 - Lint, type-check and the tests pass, and it is checked in a browser on `/dev/demos`: light and dark, desktop and phone size.
 - `CLAUDE.md` lists it with the other client components.
 - After the merge, the embed and its caption replace the callout on the post's Notion page.
-
-## Left to the builder
-
-How the panel reaches the frame's edges, where the note opens around a part, how colours are written, and the timing of the animations.

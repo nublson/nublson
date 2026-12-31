@@ -16,6 +16,7 @@ describe("LeaveANote", () => {
   });
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -109,6 +110,27 @@ describe("LeaveANote", () => {
     await userEvent.click(part("Badge"));
     await userEvent.click(words("Sits too high")!);
     expect(words("Sits too high")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps a long note inside a frame narrower than its card", async () => {
+    // jsdom has no layout: a 288px frame, and pieces that take what they want.
+    const size = (name: string, get: (this: HTMLElement) => unknown) =>
+      vi
+        .spyOn(HTMLElement.prototype, name as "offsetWidth", "get")
+        .mockImplementation(get as () => number);
+    size("offsetParent", function () {
+      return this.closest("[data-part]") ? null : document.body;
+    });
+    size("offsetWidth", function () {
+      return Math.min(296, parseFloat(this.style.maxWidth) || 296);
+    });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(288);
+    show();
+    const url = "https://example.com/workspaces/acme/projects/q3-launch";
+    await write("TripHeader", `${url}{Enter}`);
+    const card = document.querySelector<HTMLElement>("[data-slot=context]")!;
+    expect(card.style.maxWidth).toBe("272px");
+    expect(words(url)).toHaveAttribute("dir", "auto");
   });
 
   it("keeps two on one page apart", async () => {
