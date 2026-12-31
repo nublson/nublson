@@ -50,7 +50,9 @@ describe("LeaveANote", () => {
     expect(note).toHaveFocus();
     expect(note).toHaveAttribute("aria-expanded", "true");
     expect(note).toHaveAccessibleDescription(/InviteButton/);
-    expect(note).toHaveAccessibleDescription(/invite-button\.tsx:7/);
+    expect(note).toHaveAccessibleDescription(/invite-button\.tsx:7:5/);
+    expect(note).toHaveAccessibleDescription(/note Hard to read/);
+    expect(note).toHaveAccessibleDescription(/box x 0, y 0, 0 × 0/);
     expect(note).toHaveAccessibleDescription(/background-color:/);
   });
 
@@ -153,6 +155,6 @@ describe("LeaveANote", () => {
     const ids = [...container.querySelectorAll("[id]")].map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(within(first).queryByText("Two")).toBeNull();
-    expect(within(second).getByText("Two")).toBeInTheDocument();
+    expect(within(second).getByRole("button", { name: "Two" })).toBeVisible();
   });
 });

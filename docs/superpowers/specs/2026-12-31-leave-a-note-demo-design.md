@@ -39,7 +39,7 @@ The post says agents fix frontend well once they know what you're looking at. Th
 
 **The note.** A blue bubble opens where the reader clicked, asking "What's off?". Enter sends, and an empty note doesn't. Escape drops it. Pointing somewhere else keeps the words already typed. With a mouse the field takes focus, without scrolling the page. On touch screens only, two ready-made answers sit by the bubble, so a note takes two taps and no keyboard.
 
-**After sending.** The bubble keeps the words, and a small card unfolds from it: "Your agent also gets", then the component, file and line, and two styles. The styles are read from the real element, so they are true. Closed, the bubble stays on its part, cut to one line. The part or the bubble opens it again, and "Remove" takes it away. Each part has one note.
+**After sending.** The bubble keeps the words, and a small card unfolds from it: "Your agent gets", then the note itself, the component, its source, its box and two styles. The names follow what Hone sends, leaving out its bookkeeping (id, status, priority, page and the like). The box and styles are read from the real element, so they are true. Closed, the bubble stays on its part, cut to one line. The part or the bubble opens it again, and "Remove" takes it away. Each part has one note.
 
 **Placing.** The card opens under the bubble, or above it when there's no room, always inside the frame and never wider than it. Small parts stay in sight: their bubble sits just under them. The frame's height never changes, so the article never moves.
 

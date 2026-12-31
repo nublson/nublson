@@ -17,7 +17,7 @@ import {
 
 interface Part {
   component: string;
-  file: string;
+  source: string;
   /** Read from the element itself when a note opens, so they are always true. */
   styles: [string, string];
   /** Notes to tap on touch screens, where typing three words costs a keyboard. */
@@ -26,7 +26,7 @@ interface Part {
 
 const photo = (...answers: Part["answers"]): Part => ({
   component: "Photo",
-  file: "photo.tsx:9",
+  source: "photo.tsx:9:5",
   styles: ["border-radius", "height"],
   answers,
 });
@@ -35,25 +35,25 @@ const photo = (...answers: Part["answers"]): Part => ({
 const PARTS = {
   card: {
     component: "TripCard",
-    file: "trip-card.tsx:12",
+    source: "trip-card.tsx:12:5",
     styles: ["padding", "border-radius"],
     answers: ["Softer corners", "More air inside"],
   },
   header: {
     component: "TripHeader",
-    file: "trip-header.tsx:8",
+    source: "trip-header.tsx:8:5",
     styles: ["margin-bottom", "align-items"],
     answers: ["Tighten this", "Too much space"],
   },
   badge: {
     component: "Badge",
-    file: "badge.tsx:5",
+    source: "badge.tsx:5:5",
     styles: ["translate", "font-size"],
     answers: ["Center this", "Sits too high"],
   },
   photos: {
     component: "PhotoGrid",
-    file: "photo-grid.tsx:14",
+    source: "photo-grid.tsx:14:5",
     styles: ["gap", "height"],
     answers: ["More space", "Make them taller"],
   },
@@ -62,13 +62,13 @@ const PARTS = {
   "photo-3": photo("Make it taller", "Rounder corners"),
   guests: {
     component: "Guests",
-    file: "guests.tsx:11",
+    source: "guests.tsx:11:5",
     styles: ["display", "height"],
     answers: ["Overlap less", "Make them bigger"],
   },
   invite: {
     component: "InviteButton",
-    file: "invite-button.tsx:7",
+    source: "invite-button.tsx:7:5",
     styles: ["color", "background-color"],
     answers: ["Hard to read", "More contrast"],
   },
@@ -82,14 +82,17 @@ interface Spot {
   y: number;
 }
 
+/** One line of what the agent gets: a name, and its value. */
+type Row = [name: string, value: string];
+
 interface Note {
   part: PartName;
   spot: Spot;
   words: string;
   /** Still being written. */
   draft: boolean;
-  /** The part's styles, as CSS declarations. */
-  styles: string[];
+  /** What was read from the part: its box, and its styles as CSS declarations. */
+  read: Row[];
 }
 
 const BLUE = "bg-blue-600 text-white dark:bg-blue-400 dark:text-[#0b1220]";
@@ -119,11 +122,24 @@ const toHex = (value: string) =>
 const partIn = (root: HTMLElement, part: PartName) =>
   root.querySelector<HTMLElement>(`[data-part="${part}"]`)!;
 
-function stylesOf(root: HTMLElement, part: PartName) {
-  const style = getComputedStyle(partIn(root, part));
-  return PARTS[part].styles.map(
-    (name) => `${name}: ${toHex(style.getPropertyValue(name))}`,
-  );
+/** Its box in the page and two of its styles, as they are right now. */
+function readPart(root: HTMLElement, part: PartName): Row[] {
+  const element = partIn(root, part);
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const [left, top, w, h] = [
+    x + window.scrollX,
+    y + window.scrollY,
+    width,
+    height,
+  ].map(Math.round);
+  const style = getComputedStyle(element);
+  return [
+    ["box", `x ${left}, y ${top}, ${w} × ${h}`],
+    ...PARTS[part].styles.map((name, index): Row => [
+      index ? "" : "styles",
+      `${name}: ${toHex(style.getPropertyValue(name))}`,
+    ]),
+  ];
 }
 
 /** What every part shares: which one is marked, and what pointing at it does. */
@@ -136,7 +152,7 @@ const PointingContext = createContext<{
 /**
  * A small interface to point at. A click on any part opens a bubble right there,
  * the reader writes a few words, and the bubble unfolds into what an agent would
- * get with them: the component, its file and line, and its real styles.
+ * get: the words, the component, its source, and its real box and styles.
  */
 export function LeaveANote() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -167,10 +183,10 @@ export function LeaveANote() {
     });
 
   const show = (part: PartName) => {
-    const styles = stylesOf(rootRef.current!, part);
+    const read = readPart(rootRef.current!, part);
     setNotes((all) =>
       settle(all).map((note) =>
-        note.part === part ? { ...note, styles } : note,
+        note.part === part ? { ...note, read } : note,
       ),
     );
     setOpen(part);
@@ -186,16 +202,16 @@ export function LeaveANote() {
     if (notes.some((note) => note.part === part)) return show(part);
     setNotes((all) => [
       ...settle(all),
-      { part, spot, words: "", draft: true, styles: [] },
+      { part, spot, words: "", draft: true, read: [] },
     ]);
     setOpen(part);
   };
 
   const send = (part: PartName, words: string) => {
-    const styles = stylesOf(rootRef.current!, part);
+    const read = readPart(rootRef.current!, part);
     setNotes((all) =>
       all.map((note) =>
-        note.part === part ? { ...note, words, styles, draft: false } : note,
+        note.part === part ? { ...note, words, read, draft: false } : note,
       ),
     );
   };
@@ -407,7 +423,7 @@ function attach(
 }
 
 function NoteBubble({
-  note: { part, spot, words, draft, styles },
+  note: { part, spot, words, draft, read },
   open,
   onWrite,
   onSend,
@@ -426,7 +442,7 @@ function NoteBubble({
   const cardRef = useRef<HTMLDivElement>(null);
   const wordsRef = useRef<HTMLButtonElement>(null);
   const cardId = useId();
-  const { component, file, answers } = PARTS[part];
+  const { component, source, answers } = PARTS[part];
 
   // Its size depends on its words, so it's placed after each render.
   useLayoutEffect(() => {
@@ -466,10 +482,11 @@ function NoteBubble({
     wasDraft.current = draft;
   }, [draft, open]);
 
-  const rows = [
+  const rows: Row[] = [
+    ["note", words],
     ["component", component],
-    ["file", file],
-    ...styles.map((style, index) => [index ? "" : "styles", style]),
+    ["source", source],
+    ...read,
   ];
 
   return (
@@ -554,7 +571,7 @@ function NoteBubble({
 
       <Unfolding ref={cardRef} id={cardId} open={open && !draft}>
         <div className="flex items-baseline justify-between gap-3 text-xs leading-normal text-subtle-foreground">
-          <span>Your agent also gets</span>
+          <span>Your agent gets</span>
           <button
             type="button"
             onClick={onRemove}
@@ -564,10 +581,12 @@ function NoteBubble({
           </button>
         </div>
         <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 font-mono text-xs leading-[1.65] tracking-normal">
-          {rows.map(([name, value]) => (
-            <div key={value} className="contents">
+          {rows.map(([name, value], index) => (
+            <div key={index} className="contents">
               <dt className="text-subtle-foreground">{name}</dt>
-              <dd className="wrap-anywhere text-foreground">{value}</dd>
+              <dd dir="auto" className="wrap-anywhere text-foreground">
+                {value}
+              </dd>
             </div>
           ))}
         </dl>
