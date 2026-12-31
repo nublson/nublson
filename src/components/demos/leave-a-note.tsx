@@ -325,11 +325,18 @@ function PartBox({
 
   const point = (event: MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    // A key press has no place of its own: the middle.
+    // A key press has no place of its own: the middle, or under the parts that
+    // this one holds, where the middle belongs to them.
     const byKey = event.detail === 0;
+    const holdsParts =
+      event.currentTarget.parentElement!.querySelector("[data-part]");
     onPoint(part, {
       x: byKey ? 0.5 : (event.clientX - box.left) / box.width,
-      y: byKey ? 0.5 : (event.clientY - box.top) / box.height,
+      y: byKey
+        ? holdsParts
+          ? 1
+          : 0.5
+        : (event.clientY - box.top) / box.height,
     });
   };
 
@@ -387,10 +394,13 @@ function attach(
   over: number,
 ) {
   const { offsetLeft: left, offsetTop: top, offsetHeight: height } = bubble;
+  piece.style.maxWidth = `${frame.clientWidth - 2 * EDGE}px`;
   const room = piece.offsetHeight + GAP + EDGE;
   const above = top + height + room > frame.clientHeight && top - over >= room;
   piece.dataset.side = above ? "above" : "below";
-  piece.style.top = above ? "auto" : `${height + GAP}px`;
+  // With no room on either side, it covers the bubble before it leaves the frame.
+  const lowest = frame.clientHeight - EDGE - piece.offsetHeight - top;
+  piece.style.top = above ? "auto" : `${Math.min(height + GAP, lowest)}px`;
   piece.style.bottom = above ? `${height + GAP + over}px` : "auto";
   const max = frame.clientWidth - EDGE - piece.offsetWidth;
   piece.style.left = `${clamp(left, EDGE, max) - left}px`;
@@ -469,7 +479,7 @@ function NoteBubble({
       data-slot="note"
       className={cn(
         "absolute origin-top-left transition-[scale,opacity] duration-200 ease-(--ease-out) starting:scale-90 starting:opacity-0",
-        open && "z-20",
+        open ? "z-20" : "focus-within:z-10 hover:z-10",
       )}
     >
       {draft ? (
@@ -486,7 +496,8 @@ function NoteBubble({
             value={words}
             onChange={(event) => onWrite(event.target.value)}
             size={Math.max(10, words.length)}
-            maxLength={60}
+            maxLength={80}
+            dir="auto"
             autoComplete="off"
             enterKeyHint="send"
             className={cn(
@@ -500,6 +511,7 @@ function NoteBubble({
         <button
           ref={wordsRef}
           type="button"
+          dir="auto"
           aria-expanded={open}
           aria-controls={cardId}
           aria-describedby={open ? cardId : undefined}
@@ -542,7 +554,7 @@ function NoteBubble({
       )}
 
       <Unfolding ref={cardRef} id={cardId} open={open && !draft}>
-        <div className="flex justify-between text-xs leading-[18px] text-subtle-foreground">
+        <div className="flex items-baseline justify-between gap-3 text-xs leading-normal text-subtle-foreground">
           <span>Your agent also gets</span>
           <button
             type="button"
@@ -552,11 +564,11 @@ function NoteBubble({
             Remove
           </button>
         </div>
-        <dl className="mt-1.5 grid grid-cols-[76px_1fr] font-mono text-xs leading-5 tracking-normal">
+        <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 font-mono text-xs leading-[1.65] tracking-normal">
           {rows.map(([name, value]) => (
             <div key={value} className="contents">
               <dt className="text-subtle-foreground">{name}</dt>
-              <dd className="text-foreground">{value}</dd>
+              <dd className="wrap-anywhere text-foreground">{value}</dd>
             </div>
           ))}
         </dl>
@@ -584,7 +596,7 @@ function Unfolding({
       data-slot="context"
       inert={!open}
       className={cn(
-        "absolute w-[296px] rounded-xl border border-border bg-popover px-3 py-2.5 shadow-lg transition-[clip-path,opacity] ease-(--ease-out)",
+        "absolute w-74 rounded-xl border border-border bg-popover px-3 py-2.5 shadow-lg transition-[clip-path,opacity] ease-(--ease-out)",
         // Out past the edges, or the clip would cut the shadow.
         open
           ? "duration-250 [clip-path:inset(-24px)]"
