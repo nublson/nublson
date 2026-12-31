@@ -95,9 +95,13 @@ interface Note {
 const BLUE = "bg-blue-600 text-white dark:bg-blue-400 dark:text-[#0b1220]";
 const BUBBLE =
   "rounded-[14px] rounded-tl-[3px] px-3 py-1 text-[13px] leading-5 font-medium";
+const PRESS =
+  "transition-[scale] duration-150 ease-(--ease-out) active:scale-[0.97]";
 /** What a note keeps from the edges of the frame, and its bubble from the rest. */
 const EDGE = 8;
 const GAP = 4;
+/** A part this short would vanish under its note, so the note sits below it. */
+const SHORT = 32;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(value, max));
@@ -212,7 +216,7 @@ export function LeaveANote() {
       <div
         ref={rootRef}
         // Over the stage's padding, so a note can use the whole frame.
-        className="relative -mx-6 -my-10 flex justify-center self-stretch px-5 py-16 text-left text-[13px] leading-5"
+        className="relative -mx-6 -my-10 flex justify-center self-stretch px-5 pt-16 pb-18 text-left text-[13px] leading-5"
         onClick={(event) => event.target === event.currentTarget && close()}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || !open) return;
@@ -372,14 +376,22 @@ function PartBox({
   );
 }
 
-/** Below its bubble when it fits there, else above it, and inside the frame. */
-function attach(piece: HTMLElement, bubble: HTMLElement, frame: HTMLElement) {
+/**
+ * Below its bubble when it fits there, else above it, and inside the frame.
+ * Above, it clears `over` pixels more: the part, when that sits over the bubble.
+ */
+function attach(
+  piece: HTMLElement,
+  bubble: HTMLElement,
+  frame: HTMLElement,
+  over: number,
+) {
   const { offsetLeft: left, offsetTop: top, offsetHeight: height } = bubble;
   const room = piece.offsetHeight + GAP + EDGE;
-  const above = top + height + room > frame.clientHeight && top >= room;
+  const above = top + height + room > frame.clientHeight && top - over >= room;
   piece.dataset.side = above ? "above" : "below";
   piece.style.top = above ? "auto" : `${height + GAP}px`;
-  piece.style.bottom = above ? `${height + GAP}px` : "auto";
+  piece.style.bottom = above ? `${height + GAP + over}px` : "auto";
   const max = frame.clientWidth - EDGE - piece.offsetWidth;
   piece.style.left = `${clamp(left, EDGE, max) - left}px`;
 }
@@ -420,13 +432,15 @@ function NoteBubble({
       bubble.offsetWidth,
       frame.clientWidth,
     );
+    const short = box.height < SHORT;
     bubble.style.top = place(
-      box.top - from.top + spot.y * box.height,
+      box.top - from.top + (short ? box.height + GAP : spot.y * box.height),
       bubble.offsetHeight,
       frame.clientHeight,
     );
-    if (answersRef.current) attach(answersRef.current, bubble, frame);
-    attach(cardRef.current!, bubble, frame);
+    const over = short ? box.height + GAP : 0;
+    if (answersRef.current) attach(answersRef.current, bubble, frame, over);
+    attach(cardRef.current!, bubble, frame, over);
   });
 
   const focusField = useCallback((field: HTMLInputElement | null) => {
@@ -478,7 +492,7 @@ function NoteBubble({
             className={cn(
               BLUE,
               BUBBLE,
-              "field-sizing-content block max-w-[200px] outline-none placeholder:text-current/80 [@media(hover:none)]:text-base",
+              "field-sizing-content block max-w-[200px] outline-none placeholder:text-current/90 [@media(hover:none)]:text-base",
             )}
           />
         </form>
@@ -493,8 +507,12 @@ function NoteBubble({
           className={cn(
             BLUE,
             BUBBLE,
-            "relative block cursor-pointer text-left outline-ring outline-offset-2 after:absolute after:-inset-2 focus-visible:outline-2",
-            open ? "max-w-[200px] wrap-break-word" : "max-w-32 truncate",
+            PRESS,
+            "relative block origin-top-left cursor-pointer text-left outline-ring outline-offset-2 after:absolute after:-inset-2",
+            // Open, the card under it already shows where the focus is.
+            open
+              ? "max-w-[200px] wrap-break-word outline-none"
+              : "max-w-32 truncate focus-visible:outline-2",
           )}
         >
           {words}
@@ -512,7 +530,10 @@ function NoteBubble({
               key={answer}
               type="button"
               onClick={() => onSend(answer)}
-              className="rounded-full border border-border bg-popover px-3 py-2 text-muted-foreground"
+              className={cn(
+                PRESS,
+                "cursor-pointer rounded-full border border-border bg-popover px-3 py-2 text-muted-foreground",
+              )}
             >
               {answer}
             </button>
